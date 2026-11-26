@@ -1,0 +1,4 @@
+Deploy fixes for Render: gunicorn + init_db at import
+
+- Add gunicorn to requirements.txt (Render start command).
+- Call init_db() at module import so gunicorn (app:app) creates tables.
