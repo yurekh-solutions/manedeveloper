@@ -1,10 +1,14 @@
 {% extends "base.html" %}
 {% block title %}{{ seo.title }}{% endblock %}
 {% block head_extra %}
+{% if not d.published %}<meta name="robots" content="noindex">{% endif %}
 <script type="application/ld+json">{{ jsonld|tojson }}</script>
 {% endblock %}
 {% block content %}
 <div class="pub">
+  {% if not d.published %}
+  <div class="previewBar">🔒 Preview link — this project isn't published yet. The full details are visible here, but only to people you send this link to.</div>
+  {% endif %}
   <div class="pub-head">
     <h1>{{ d.name }}</h1>
     <p class="pubsub">{% if d.property_type %}{{ d.property_type }} · {% endif %}

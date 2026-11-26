@@ -17,10 +17,11 @@
         </p>
       </div>
       <div class="hero-actions">
-        {% if d and d.published %}
-        <a class="btn" href="{{ url_for('public_listing', slug=d.slug) }}" target="_blank">View public page ↗</a>
-        {% elif d %}
-        <span class="chip draft">Draft — not visible to buyers</span>
+        {% if d and d.slug %}
+        <a class="btn" href="{{ url_for('public_listing', slug=d.slug) }}" target="_blank">{{ 'View public page ↗' if d.published else 'View preview link ↗' }}</a>
+        {% endif %}
+        {% if d and not d.published %}
+        <span class="chip draft">Draft — link is a private preview, not public</span>
         {% endif %}
       </div>
     </div>

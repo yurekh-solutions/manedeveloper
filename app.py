@@ -406,6 +406,10 @@ def init_db():
             db.execute(f"ALTER TABLE properties ADD COLUMN {col} {decl}")
     if db.execute("SELECT COUNT(*) FROM properties").fetchone()[0] == 0:
         seed(db)
+    # every existing listing gets a share link too, drafts included
+    for r in db.execute("SELECT id, name FROM properties WHERE slug=''").fetchall():
+        db.execute("UPDATE properties SET slug=? WHERE id=?",
+                   (make_slug((r[1] or "listing").strip() or "listing"), r[0]))
     db.commit()
     db.close()
 
@@ -1032,10 +1036,13 @@ def new_listing():
         db.execute("UPDATE properties SET media=? WHERE id=?",
                    (json.dumps(media, ensure_ascii=False), pid))
         if f.get("action") == "publish":
-            db.execute("UPDATE properties SET published=1, slug=? WHERE id=? AND slug=''",
-                       (make_slug((f.get("name") or "listing").strip() or "listing"), pid))
+            db.execute("UPDATE properties SET published=1 WHERE id=?", (pid,))
+        # every listing gets its share link the moment it is saved,
+        # not only after publish — a draft link works as a private preview
+        db.execute("UPDATE properties SET slug=? WHERE id=? AND slug=''",
+                   (make_slug((f.get("name") or "listing").strip() or "listing"), pid))
         db.commit()
-        flash("Saved." + (" Listing is live." if f.get("action") == "publish" else ""))
+        flash("Saved — share link is ready." + (" Listing is live." if f.get("action") == "publish" else ""))
         return redirect(url_for("property_detail", pid=pid))
     return render_template("form.html", d=None)
 
@@ -1064,10 +1071,11 @@ def edit_listing(pid):
             form_to_row(f, read_configs(f)) + (json.dumps(media, ensure_ascii=False), pid),
         )
         if f.get("action") == "publish":
-            db.execute("UPDATE properties SET published=1, slug=? WHERE id=? AND slug=''",
-                       (make_slug((f.get("name") or "listing").strip() or "listing"), pid))
+            db.execute("UPDATE properties SET published=1 WHERE id=?", (pid,))
+        db.execute("UPDATE properties SET slug=? WHERE id=? AND slug=''",
+                   (make_slug((f.get("name") or row["name"] or "listing").strip() or "listing"), pid))
         db.commit()
-        flash("Changes saved.")
+        flash("Changes saved — share link is ready.")
         return redirect(url_for("property_detail", pid=pid))
     d = dict(row)
     d["configs_list"] = json.loads(d.get("configs") or "[]")
@@ -1133,8 +1141,10 @@ def delete_property(pid):
 
 @app.route("/l/<slug>")
 def public_listing(slug):
+    # the unguessable slug is the access rule: published pages are listed
+    # in sitemap/robots, draft slugs stay out of search and act as previews
     row = get_db().execute(
-        "SELECT * FROM properties WHERE slug=? AND published=1", (slug,)).fetchone()
+        "SELECT * FROM properties WHERE slug=?", (slug,)).fetchone()
     if row is None:
         return render_template("notfound.html"), 404
     d = flatten(row)
@@ -1161,7 +1171,7 @@ def public_listing(slug):
 @app.route("/l/<slug>/enquiry", methods=["POST"])
 def public_enquiry(slug):
     row = get_db().execute(
-        "SELECT * FROM properties WHERE slug=? AND published=1", (slug,)).fetchone()
+        "SELECT * FROM properties WHERE slug=?", (slug,)).fetchone()
     if row is None:
         return redirect(url_for("public_listing", slug=slug))
     f = request.form

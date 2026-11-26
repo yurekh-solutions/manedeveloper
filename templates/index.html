@@ -37,6 +37,7 @@
   {% if results %}
   <div class="grid">
     {% for d in results %}
+    <div class="cardwrap">
     <a class="card" href="{{ url_for('property_detail', pid=d.id) }}">
       <div class="card-cover">
         {% if d.cover %}<img src="{{ url_for('static', filename=d.cover) }}" alt="{{ d.name }}" loading="lazy">
@@ -56,6 +57,13 @@
         <p class="matched">Matched on: {{ d.matched|join(', ') }}</p>
       </div>
     </a>
+    {% if d.slug %}
+    <div class="cardbar">
+      <a href="{{ url_for('public_listing', slug=d.slug) }}" target="_blank" rel="noopener">{{ 'Public page ↗' if d.published else 'Preview link ↗' }}</a>
+      <button type="button" onclick="copyShare(this)" data-url="{{ url_for('public_listing', slug=d.slug, _external=True) }}">📋 Copy link</button>
+    </div>
+    {% endif %}
+    </div>
     {% endfor %}
   </div>
   {% else %}
@@ -68,6 +76,7 @@
   {% if all %}
   <div class="grid">
     {% for d in all %}
+    <div class="cardwrap">
     <a class="card" href="{{ url_for('property_detail', pid=d.id) }}">
       <div class="card-cover">
         {% if d.cover %}<img src="{{ url_for('static', filename=d.cover) }}" alt="{{ d.name }}" loading="lazy">
@@ -85,6 +94,13 @@
            {% if not d.published %}· not public yet{% endif %}</p>
       </div>
     </a>
+    {% if d.slug %}
+    <div class="cardbar">
+      <a href="{{ url_for('public_listing', slug=d.slug) }}" target="_blank" rel="noopener">{{ 'Public page ↗' if d.published else 'Preview link ↗' }}</a>
+      <button type="button" onclick="copyShare(this)" data-url="{{ url_for('public_listing', slug=d.slug, _external=True) }}">📋 Copy link</button>
+    </div>
+    {% endif %}
+    </div>
     {% endfor %}
   </div>
   {% else %}
@@ -113,5 +129,12 @@ qInput.addEventListener('input', () => {
 });
 qInput.addEventListener('blur', () => setTimeout(() => box.classList.add('hidden'), 150));
 function pick(el) { qInput.value = el.dataset.w; qInput.form.submit(); }
+function copyShare(btn) {
+  navigator.clipboard.writeText(btn.dataset.url).then(() => {
+    const old = btn.textContent;
+    btn.textContent = 'Copied ✔';
+    setTimeout(() => btn.textContent = old, 1400);
+  });
+}
 </script>
 {% endblock %}

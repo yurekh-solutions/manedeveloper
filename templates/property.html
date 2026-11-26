@@ -12,8 +12,8 @@
            {% if d.locality %} · {{ d.locality }}{% endif %}</p>
         <div class="hero-links">
           <span class="chip {{ 'live' if d.published else 'draft' }}">{{ 'Live' if d.published else 'Draft' }}</span>
-          {% if d.published and d.slug %}
-          <a href="{{ url_for('public_listing', slug=d.slug) }}" target="_blank" rel="noopener">Open public page ↗</a>
+          {% if d.slug %}
+          <a href="{{ url_for('public_listing', slug=d.slug) }}" target="_blank" rel="noopener">{{ 'Open public page ↗' if d.published else 'Open preview link ↗' }}</a>
           <button class="btn btn-small" type="button" onclick="copyLink()">📋 Copy link</button>
           <span id="copiedLink" class="copied hidden">Copied ✔</span>
           {% endif %}
@@ -157,7 +157,7 @@
 
 <script>
 const waText = {{ wa|tojson }};
-const publicUrl = {{ (url_for('public_listing', slug=d.slug, _external=True) if d.slug and d.published else '')|tojson }};
+const publicUrl = {{ (url_for('public_listing', slug=d.slug, _external=True) if d.slug else '')|tojson }};
 function copyWa() {
   navigator.clipboard.writeText(waText).then(() => flash('copied'));
 }
