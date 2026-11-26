@@ -1,4 +1,5 @@
-Deploy fixes for Render: gunicorn + init_db at import
+Add /health endpoint + GitHub Actions keep-alive
 
-- Add gunicorn to requirements.txt (Render start command).
-- Call init_db() at module import so gunicorn (app:app) creates tables.
+- /health returns cheap 200 "ok" (no auth/DB) for liveness pings.
+- .github/workflows/keepalive.yml hits it every 15 min so the Render
+  free-tier instance stays warm between visits.

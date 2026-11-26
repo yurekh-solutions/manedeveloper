@@ -1208,6 +1208,13 @@ def robots():
     return Response(body, mimetype="text/plain")
 
 
+@app.route("/health")
+def health():
+    # cheap liveness ping so an external keep-alive can wake a sleeping
+    # free-tier instance without touching the database or auth
+    return Response("ok", mimetype="text/plain")
+
+
 @app.route("/sitemap.xml")
 def sitemap():
     base = request.url_root.rstrip("/")
