@@ -1,8 +1,17 @@
 # -*- coding: utf-8 -*-
 """End-to-end walk of the flowchart: create → autofill → publish
-→ public link → buyer enquiry → owner sees enquiry in My Properties."""
+→ public link → buyer enquiry → owner works the enquiry → reports.
+
+Covers the whole desk, not just the old happy path: QR codes, the PDF
+brochure, the public portfolio page, source tracking, the mini CRM,
+bulk actions, the duplicate guard and the analytics page.
+"""
+import io
 import os
+import pathlib
 import re
+import sqlite3
+import zipfile
 import app as A
 
 A.DB = "test_properties.db"
@@ -18,6 +27,14 @@ Premium Residential Project by Sunrise Builders.
 🏆 Project Highlights:
 Vaastu-Compliant Layouts
 Elevated Parking & CCTV Surveillance"""
+
+
+def enquiry_id(slug):
+    con = sqlite3.connect(A.DB)
+    con.row_factory = sqlite3.Row
+    row = con.execute("SELECT id FROM enquiries ORDER BY id DESC LIMIT 1").fetchone()
+    con.close()
+    return row["id"] if row else None
 
 
 def main():
@@ -36,14 +53,21 @@ def main():
     assert r.status_code == 302
     r = c.get("/")
     assert r.status_code == 200
-    assert "My Properties" in r.get_data(as_text=True)
+    html = r.get_data(as_text=True)
+    assert "My listings" in html, "dashboard heading changed"
+    assert "<svg" in html, "icons should be inline svg"
 
-    # 3-6. create listing: paste text → autofill API fills fields
+    # 2. create listing: paste text → autofill API fills fields
     r = c.post("/api/parse", json={"text": SAMPLE})
     d = r.get_json()
     assert d["name"] == "Surya Heritage (B)" and d["counts"]["configs"] == 1
 
-    # 7-8. owner reviews and publishes
+    # 3. duplicate guard spots the seeded project with a very similar name
+    r = c.get("/api/duplicate", query_string={"name": d["name"]})
+    assert r.status_code == 200 and r.get_json(), "the seeded listing should be flagged"
+    assert r.get_json()[0]["name"].startswith("Surya Heritage"), r.get_json()
+
+    # 4. owner reviews and publishes
     r = c.post("/new", data={
         "name": d["name"], "developer": d["developer"], "property_type": d["property_type"],
         "locality": d["locality"], "address": d["address"], "rera": d["rera"],
@@ -56,37 +80,133 @@ def main():
     assert r.status_code == 302, r.status_code
     pid = int(r.headers["Location"].split("/property/")[1])
 
-    # 9. listing page went live → find slug from detail page
+    # 5. listing page went live → find slug from detail page
     r = c.get(f"/property/{pid}")
     html = r.get_data(as_text=True)
     assert "Live" in html
     slug = re.search(r"/l/([a-z0-9\-]+)", html).group(1)
 
-    # 10. success state: public link opens without login
+    # 6. the duplicate guard still flags it, and excludes itself when editing
+    dup = c.get("/api/duplicate", query_string={"name": "Surya Heritage B"}).get_json()
+    assert dup and dup[0]["id"] == pid, dup
+    rest = c.get("/api/duplicate", query_string={"name": "Surya Heritage B",
+                                                  "exclude": pid}).get_json()
+    assert all(x["id"] != pid for x in rest), f"exclude did not work: {rest}"
+
+    # 7. QR code per listing
+    r = c.get(f"/l/{slug}/qr.svg")
+    assert r.status_code == 200 and r.mimetype == "image/svg+xml"
+    svg = r.get_data(as_text=True)
+    assert svg.startswith("<svg") and "<rect" in svg, "QR should be vector rects"
+    # png only when Pillow is present; otherwise it falls back to the svg
+    assert c.get(f"/l/{slug}/qr.png").status_code in (200, 302)
+
+    # 8. PDF brochure, made on this machine
+    r = c.get(f"/property/{pid}/brochure.pdf")
+    assert r.status_code == 200 and r.mimetype == "application/pdf"
+    pdf = r.get_data()
+    assert pdf[:5] == b"%PDF-" and len(pdf) > 1500, (pdf[:8], len(pdf))
+
+    # 9. success state: public link opens without login
     c2 = A.app.test_client()  # fresh guest browser = buyer
     r = c2.get(f"/l/{slug}")
     html = r.get_data(as_text=True)
     assert r.status_code == 200 and "Surya Heritage (B)" in html and "Send enquiry" in html
+    assert 'name="source" value="link"' in html, "plain link should be tracked as a link"
 
-    # 11. buyer sends an enquiry
+    # 10. the public portfolio page is browsable by a guest
+    r = c2.get("/portfolio")
+    assert r.status_code == 200 and "Surya Heritage (B)" in r.get_data(as_text=True)
+    assert f"/l/{slug}" in r.get_data(as_text=True)
+
+    # 11. buyer arrives from the QR code and enquires → source sticks
+    r = c2.get(f"/l/{slug}", query_string={"src": "qr"})
+    assert 'name="source" value="qr"' in r.get_data(as_text=True), "?src= should reach the form"
     r = c2.post(f"/l/{slug}/enquiry", data={"name": "Ravi Kumar", "phone": "9998887776",
-                                            "message": "Site visit Saturday?"})
+                                           "message": "Site visit Saturday?",
+                                           "source": "qr"})
     assert r.status_code == 302
 
-    # 12. owner sees enquiry in My Properties / listing page
+    # 12. owner sees the enquiry on the listing and on the desk
     r = c.get(f"/property/{pid}")
     html = r.get_data(as_text=True)
     assert "Ravi Kumar" in html and "9998887776" in html and "Site visit Saturday?" in html
+    assert "QR code" in html, "source label should show on the listing"
     r = c.get("/")
-    assert "1 enquir" in r.get_data(as_text=True)
+    assert "1 buyer asked" in r.get_data(as_text=True), "plain English enquiry count"
 
-    # keyword rank still works for owner
+    # 13. mini CRM: stage, channel and follow-up date save on their own
+    eid = enquiry_id(slug)
+    r = c.post(f"/enquiry/{eid}/update", data={
+        "stage": "Meeting booked", "source": "walkin", "follow_up": "2026-12-05",
+        "note": "call before lunch", "next": f"/property/{pid}"}, follow_redirects=True)
+    assert r.status_code == 200
+    row = sqlite3.connect(A.DB).execute(
+        "SELECT stage, source, follow_up FROM enquiries WHERE id=?", (eid,)).fetchone()
+    assert row == ("Meeting booked", "walkin", "2026-12-05"), row
+    # junk is refused rather than written
+    c.post(f"/enquiry/{eid}/update", data={"stage": "DONE", "source": "<script>"})
+    row = sqlite3.connect(A.DB).execute(
+        "SELECT stage, source FROM enquiries WHERE id=?", (eid,)).fetchone()
+    assert row == ("Meeting booked", "walkin"), f"bad values leaked in: {row}"
+
+    # 14. the enquiries list filters and shows the buyer
+    r = c.get("/enquiries")
+    html = r.get_data(as_text=True)
+    assert "Ravi Kumar" in html and "Meeting booked" in html
+    assert c.get("/enquiries", query_string={"stage": "New"}).get_data(as_text=True) \
+        .count("Ravi Kumar") == 0, "stage filter should hide it"
+    assert "Ravi Kumar" in c.get("/enquiries", query_string={"stage": "Meeting booked"}) \
+        .get_data(as_text=True)
+
+    # 15. reports page counts it
+    r = c.get("/analytics")
+    assert r.status_code == 200
+    html = r.get_data(as_text=True)
+    assert "Where buyers come from" in html and "Ravi Kumar" not in html, "no buyer names on reports"
+
+    # 16. bulk actions: one ticked listing, brochures come back zipped
+    r = c.post("/bulk", data={"ids": [pid], "do": "brochures"})
+    assert r.status_code == 200 and r.mimetype == "application/zip"
+    z = zipfile.ZipFile(io.BytesIO(r.get_data()))
+    assert z.namelist() and z.read(z.namelist()[0])[:5] == b"%PDF-", z.namelist()
+    r = c.post("/bulk", data={"ids": [pid], "do": "unpublish"}, follow_redirects=True)
+    assert "drafts" in r.get_data(as_text=True)
+    # a draft drops out of the sitemap and tells anyone opening the link
+    assert f"/l/{slug}" not in c.get("/sitemap.xml").get_data(as_text=True)
+    page = c2.get(f"/l/{slug}").get_data(as_text=True)
+    assert "preview link" in page, "draft should show the preview notice"
+    c.post("/bulk", data={"ids": [pid], "do": "publish"})
+    assert f"/l/{slug}" in c.get("/sitemap.xml").get_data(as_text=True)
+    assert "preview link" not in c2.get(f"/l/{slug}").get_data(as_text=True)
+
+    # 17. plain copy: no emoji in the page furniture, nothing that says the f-word
+    emoji = re.compile("[\U0001F000-\U0001FAFF\u2190-\u21FF\u2600-\u27BF\u2B00-\u2B5F]")
+    for f in pathlib.Path("templates").glob("*.html"):
+        hits = emoji.findall(f.read_text(encoding="utf-8"))
+        assert not hits, f"emoji still in {f.name}: {sorted(set(hits))}"
+    assert A.neat("✅ Vaastu-Compliant Layouts") == "Vaastu-Compliant Layouts"
+    assert A.neat("📍 Location: Kanakia Road") == "Location: Kanakia Road"
+    for path in ("/", "/portfolio", f"/property/{pid}", f"/l/{slug}", "/enquiries",
+                 "/analytics", "/new", f"/edit/{pid}", "/brand", "/team", "/password",
+                 "/import-excel"):
+        body = c.get(path).get_data(as_text=True)
+        assert " free " not in " " + body.lower() + " ", f"'free' found on {path}"
+    login_page = A.app.test_client().get("/login").get_data(as_text=True).lower()
+    assert " free " not in " " + login_page + " "
+    # the buyer's page shows the tick list without the pasted stickers on top
+    guest = c2.get(f"/l/{slug}").get_data(as_text=True)
+    assert "Vaastu-Compliant Layouts" in guest
+    assert "\U0001F3C6" not in guest, "emoji should not reach the tick list"
+
+    # 18. keyword rank still works for owner
     r = c.get("/?q=vaastu")
     assert "Surya Heritage (B)" in r.get_data(as_text=True)
 
-    print("ALL FLOW STEPS PASSED ✔")
-    print("  login ✔  create+autofill ✔  publish ✔  public page ✔")
-    print("  buyer enquiry ✔  owner sees enquiry ✔  keyword rank ✔")
+    print("ALL FLOW STEPS PASSED")
+    print("  login  create+autofill  publish  duplicate guard  QR  brochure")
+    print("  public page  portfolio  buyer enquiry with source  CRM  filters")
+    print("  reports  bulk unpublish/publish/brochures  copy rules  keyword rank")
 
 
 if __name__ == "__main__":

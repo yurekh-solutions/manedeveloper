@@ -1,22 +1,26 @@
 {% extends "base.html" %}
-{% block title %}Team access · Mane Developers{% endblock %}
+{% import "_icons.html" as icon %}
+{% block title %}Who can sign in · Mane Developers{% endblock %}
 {% block content %}
 <div class="settings">
 <section class="page-hero">
-  <h1>Team access</h1>
-  <p class="hero-sub">Who may open this desk with <strong>Sign in with Google</strong>. The owner
-    (<code>{{ owner }}</code>) is always allowed.</p>
+  <h1>Who can sign in</h1>
+  <p class="hero-sub">Add the Gmail addresses of the people who work here. They sign in with their
+    own Google account — you never share a password. Your own address
+    (<code>{{ owner }}</code>) always works.</p>
 </section>
 
 {% if open_access %}
 <div class="team-warn">
-  <strong>Open access is switched on</strong> — <em>any</em> Google account can sign in and see every
-  listing, photo and buyer enquiry. Set <code>ALLOW_ANY_GOOGLE=0</code> in <code>.env</code> to turn this off.
+  {{ icon.icon('alert', 18) }}
+  <span><strong>Anyone with a Google account can get in.</strong> That means strangers can see
+  every listing, photo and buyer number. Switch it off by putting <code>ALLOW_ANY_GOOGLE=0</code>
+  in your <code>.env</code> file.</span>
 </div>
 {% endif %}
 
 <section class="settings-panel">
-  <h2>Allowed accounts</h2>
+  <h2>{{ icon.icon('users', 18) }} People with access</h2>
   {% if members %}
   <ul>
     {% for m in members %}
@@ -25,28 +29,27 @@
       <form method="post">
         <input type="hidden" name="action" value="remove">
         <input type="hidden" name="email" value="{{ m }}">
-        <button class="btn btn-danger" type="submit">Remove</button>
+        <button class="btn btn-danger" type="submit">{{ icon.icon('x', 14) }} Remove</button>
       </form>
     </li>
     {% endfor %}
   </ul>
   {% else %}
-  <p class="muted">No team members yet. Anyone listed here can sign in with their own Gmail —
-    no password to share.</p>
+  <p class="muted">Nobody added yet. Add an email below and that person can sign in straight away.</p>
   {% endif %}
 
   <form method="post" class="teamAdd">
     <input type="hidden" name="action" value="add">
     <input type="email" name="email" required placeholder="broker@gmail.com">
-    <button class="btn btn-primary" type="submit">Add access</button>
+    <button class="btn btn-primary" type="submit">{{ icon.icon('plus', 15) }} Give access</button>
   </form>
 </section>
 
 {% if pending %}
 <section class="settings-panel">
-  <h2>Tried to sign in <span class="count">{{ pending|length }}</span></h2>
-  <p class="muted">These Google accounts exist and verified fine — they were just not on the list.
-    Approve the ones you know.</p>
+  <h2>{{ icon.icon('key', 18) }} Asked to get in <span class="count">{{ pending|length }}</span></h2>
+  <p class="muted">These are real Google accounts that signed in correctly — they were just not on
+    the list yet. If you know the person, let them in.</p>
   <ul>
     {% for p in pending %}
     <li class="teamRow">
@@ -54,7 +57,7 @@
       <form method="post">
         <input type="hidden" name="action" value="approve">
         <input type="hidden" name="email" value="{{ p }}">
-        <button class="btn btn-primary" type="submit">Allow</button>
+        <button class="btn btn-primary" type="submit">{{ icon.icon('check', 14) }} Let them in</button>
       </form>
     </li>
     {% endfor %}
@@ -62,8 +65,8 @@
 </section>
 {% endif %}
 
-<p class="team-note">Adding someone here only lets them reach your own desk — they still have to
-  pick the right Google account, and Google itself blocks anyone you have not listed as a
-  <em>test user</em> in the Cloud Console while the app is in Testing mode.</p>
+<p class="team-note">Being on this list only opens your own desk. Google still checks the account,
+  and while the sign-in is in Google's <em>Testing</em> mode Google blocks any address that is not
+  also added as a <em>test user</em> in the Google Cloud Console.</p>
 </div>
 {% endblock %}

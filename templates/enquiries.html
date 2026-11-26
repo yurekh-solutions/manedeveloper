@@ -1,0 +1,126 @@
+{% extends "base.html" %}
+{% import "_icons.html" as icon %}
+{% block title %}Enquiries · {{ site_name }}{% endblock %}
+{% block content %}
+<section class="page-hero">
+  <div class="hero-top">
+    <div>
+      <h1>Buyer enquiries</h1>
+      <p class="hero-sub">Everyone who asked about a project, in one list. Set how far you got with
+         each person and where they came from — the Reports page counts it all up for you.</p>
+    </div>
+    <div class="hero-actions">
+      <a class="btn" href="{{ url_for('analytics') }}">{{ icon.icon('chart', 16) }} See reports</a>
+    </div>
+  </div>
+</section>
+
+<div class="stats">
+  <div class="stat"><b>{{ total }}</b><span>All enquiries</span></div>
+  <div class="stat"><b>{{ counts.get('New', 0) }}</b><span>Not called yet</span></div>
+  <div class="stat"><b>{{ counts.get('Meeting booked', 0) }}</b><span>Meeting booked</span></div>
+  <div class="stat"><b>{{ counts.get('Closed', 0) }}</b><span>Closed</span></div>
+</div>
+
+<form class="filters" method="get" action="{{ url_for('enquiries') }}">
+  <label>Search
+    <input type="text" name="q" value="{{ q }}" placeholder="Name, number or project">
+  </label>
+  <label>How far along
+    <select name="stage">
+      <option value="">Any stage</option>
+      {% for s in stages %}
+      <option value="{{ s }}" {{ 'selected' if s == stage }}>{{ s }} ({{ counts.get(s, 0) }})</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label>Where they came from
+    <select name="source">
+      <option value="">Any channel</option>
+      {% for k, label in sources.items() %}
+      <option value="{{ k }}" {{ 'selected' if k == source }}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label>Project
+    <select name="property">
+      <option value="">All projects</option>
+      {% for l in listings %}
+      <option value="{{ l.id }}" {{ 'selected' if l.id|string == pid }}>{{ l.name }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <button class="btn btn-primary" type="submit">{{ icon.icon('filter', 15) }} Filter</button>
+  {% if q or stage or source or pid %}<a class="btn" href="{{ url_for('enquiries') }}">Clear</a>{% endif %}
+</form>
+
+{% if rows %}
+<div class="tableScroll">
+  <table class="crm">
+    <tr><th>Buyer</th><th>Project</th><th>Message</th><th>How far along</th>
+        <th>Channel</th><th>Follow up</th><th>Asked on</th></tr>
+    {% for e in rows %}
+    <tr class="stage-{{ (e.stage or 'New')|lower|replace(' ', '-') }}">
+      <td>
+        <b>{{ e.name }}</b><br>
+        <a class="tel" href="tel:{{ e.phone }}">{{ e.phone }}</a>
+        {% set wa_num = (e.phone ~ '')|replace(' ','') %}
+        <a class="waMini" target="_blank" rel="noopener"
+           href="https://wa.me/91{{ wa_num }}?text=Hi%20{{ e.name|replace(' ','%20') }},%20this%20is%20about%20{{ (e.pname or 'the project')|replace(' ','%20') }}">
+          {{ icon.icon('chat', 14) }}</a>
+      </td>
+      <td>
+        {% if e.pslug %}
+        <a href="{{ url_for('property_detail', pid=e.property_id) }}">{{ e.pname }}</a>
+        {% else %}<span class="muted">{{ e.pname or 'Removed listing' }}</span>{% endif %}
+      </td>
+      <td class="msg">{{ e.message or '—' }}</td>
+      <td>
+        <form method="post" action="{{ url_for('enquiry_update', eid=e.id) }}" class="inlineSave">
+          <input type="hidden" name="next" value="{{ request.full_path }}">
+          <input type="hidden" name="source" value="{{ e.source }}">
+          <input type="hidden" name="note" value="{{ e.note or '' }}">
+          <input type="hidden" name="follow_up" value="{{ e.follow_up or '' }}">
+          <select name="stage" onchange="this.form.submit()">
+            {% for s in stages %}
+            <option value="{{ s }}" {{ 'selected' if (e.stage or 'New') == s }}>{{ s }}</option>
+            {% endfor %}
+          </select>
+        </form>
+      </td>
+      <td>
+        <form method="post" action="{{ url_for('enquiry_update', eid=e.id) }}" class="inlineSave">
+          <input type="hidden" name="next" value="{{ request.full_path }}">
+          <input type="hidden" name="stage" value="{{ e.stage or 'New' }}">
+          <input type="hidden" name="note" value="{{ e.note or '' }}">
+          <input type="hidden" name="follow_up" value="{{ e.follow_up or '' }}">
+          <select name="source" onchange="this.form.submit()">
+            {% for k, label in sources.items() %}
+            <option value="{{ k }}" {{ 'selected' if (e.source or 'link') == k }}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </form>
+      </td>
+      <td>
+        <form method="post" action="{{ url_for('enquiry_update', eid=e.id) }}" class="inlineSave">
+          <input type="hidden" name="next" value="{{ request.full_path }}">
+          <input type="hidden" name="stage" value="{{ e.stage or 'New' }}">
+          <input type="hidden" name="source" value="{{ e.source or 'link' }}">
+          <input type="hidden" name="note" value="{{ e.note or '' }}">
+          <input type="date" name="follow_up" value="{{ e.follow_up or '' }}"
+                 onchange="this.form.submit()" title="When to call again">
+        </form>
+      </td>
+      <td class="when">{{ e.created_at[:16].replace('T', ' ') }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+</div>
+<p class="hint small">Each change saves on its own — no save button to remember.</p>
+{% else %}
+<p class="empty">
+  {% if q or stage or source or pid %}No enquiry matches this filter.
+  {% else %}No enquiries yet. Share a project link or put the QR code up at the site —
+  buyers land on the page and their details come straight here.{% endif %}</p>
+{% endif %}
+{% endblock %}

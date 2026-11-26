@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% import "_icons.html" as icon %}
+{% block title %}{{ seo.title }}{% endblock %}
+{% block head_extra %}
+<script type="application/ld+json">{{ jsonld|tojson }}</script>
+{% endblock %}
+{% block content %}
+<div class="pub">
+  <section class="portHero">
+    <h1>Our projects</h1>
+    <p>{{ items|length }} home{{ '' if items|length == 1 else 's' }} and office{{ '' if items|length == 1 else 's' }}
+       you can see right now. Tap any project for photos, sizes, prices and a direct enquiry.</p>
+    {% if brand.phone or brand.whatsapp %}
+    <p class="portCall">
+      {% if brand.whatsapp %}
+      <a class="btn btn-wa" target="_blank" rel="noopener"
+         href="https://wa.me/{{ brand.whatsapp|replace(' ','')|replace('+','') }}">{{ icon.icon('chat', 16) }} WhatsApp us</a>
+      {% endif %}
+      {% if brand.phone %}<a class="btn" href="tel:{{ brand.phone }}">{{ icon.icon('phone', 16) }} Call {{ brand.phone }}</a>{% endif %}
+    </p>
+    {% endif %}
+  </section>
+
+  {% if items %}
+  <div class="grid portGrid">
+    {% for d in items %}
+    <a class="card" href="{{ url_for('public_listing', slug=d.slug) }}">
+      <div class="card-cover">
+        {% if d.cover %}<img src="{{ url_for('static', filename=d.cover) }}" alt="{{ d.name }}" loading="lazy">
+        {% else %}<span class="cover-ph" aria-hidden="true">{{ icon.icon('building', 34) }}</span>{% endif %}
+        {% if d.configs_list %}
+        <span class="priceTag">{{ d.configs_list[0].price }}</span>
+        {% endif %}
+      </div>
+      <div class="card-body">
+        <h3>{{ d.name }}</h3>
+        <p class="sub">{{ icon.icon('pin', 14) }} {{ d.locality or d.city or 'Address on request' }}</p>
+        <div class="chips">
+          {% for c in d.configs_list %}<span class="chip">{{ c.label }}</span>{% endfor %}
+        </div>
+        {% if d.developer %}<p class="byline">By {{ d.developer }}</p>{% endif %}
+        <p class="seeMore">See the full details {{ icon.icon('external', 14) }}</p>
+      </div>
+    </a>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="empty">No projects are public yet. Please check back shortly.</p>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,41 +1,42 @@
 {% extends "base.html" %}
-{% block title %}Excel Import · Mane Developers{% endblock %}
+{% import "_icons.html" as icon %}
+{% block title %}Add from an Excel sheet · Mane Developers{% endblock %}
 {% block content %}
 <div class="formpage">
-  <a class="back" href="{{ url_for('dashboard') }}">← My Properties</a>
+  <a class="back" href="{{ url_for('dashboard') }}">{{ icon.icon('link', 14) }} Back to my listings</a>
 
   <section class="page-hero">
-    <h1>Import from Excel / CSV</h1>
-    <p class="hero-sub">Upload the property sheet you already maintain. Columns like
-       <b>Project, Builder, Location, 1 BHK Size, 1 BHK Price, RERA</b> are detected
-       automatically — even a sheet with one big Description column works.</p>
+    <h1>Add from an Excel sheet</h1>
+    <p class="hero-sub">Upload the property list you already keep. Columns called
+       <b>Project, Builder, Location, 1 BHK Size, 1 BHK Price, RERA</b> are picked up on their
+       own — a sheet with one big Description column works too.</p>
   </section>
 
   <div class="form-section">
-    <h2>📄 Your sheet</h2>
-    <p class="hint">Nothing is saved until you review the preview below.</p>
+    <h2>{{ icon.icon('sheet', 18) }} Your sheet</h2>
+    <p class="hint">Nothing is added yet — you see the list first and then decide.</p>
     <form method="post" enctype="multipart/form-data" class="uploadrow">
       <div class="dz">
         <input type="file" name="sheet" accept=".xlsx,.xlsm,.csv,.txt" required>
-        <span class="dz-ico">📊</span>
+        <span class="dz-ico">{{ icon.icon('sheet', 26) }}</span>
         <span class="dz-t">Drop the file here</span>
         <span class="dz-s">or click to choose · .xlsx, .xlsm, .csv</span>
         <span class="dz-file"></span>
         <button type="button" class="dz-rm hidden">Clear selection</button>
       </div>
-      <button class="btn btn-primary" type="submit">Scan file →</button>
+      <button class="btn btn-primary" type="submit">{{ icon.icon('search', 15) }} Read the file</button>
     </form>
   </div>
 
   {% if items %}
   <div class="form-section">
-    <h2>{{ items|length }} propert{{ 'y' if items|length == 1 else 'ies' }} detected
-        {% if skipped %}<span class="count">{{ skipped }} row{{ '' if skipped == 1 else 's' }} skipped</span>{% endif %}</h2>
+    <h2>{{ items|length }} project{{ '' if items|length == 1 else 's' }} found
+        {% if skipped %}<span class="count">{{ skipped }} row{{ '' if skipped == 1 else 's' }} left out</span>{% endif %}</h2>
     <div class="tableScroll">
       <table class="ptable xtable">
         <tr>
           <th>#</th><th>Project</th><th>Builder</th><th>Locality</th>
-          <th>Configs</th><th>RERA</th><th>Keywords</th>
+          <th>Sizes</th><th>RERA</th><th>Search words</th>
         </tr>
         {% for d in items %}
         <tr>
@@ -50,12 +51,11 @@
         {% endfor %}
       </table>
     </div>
-    <p class="hint">Every property is saved as a draft — open it to add photos, fix
-       details and publish.</p>
+    <p class="hint">Each one is added as a draft — open it to add photos, fix details and put it live.</p>
     <form method="post">
       <input type="hidden" name="payload" value="{{ payload }}">
       <input type="hidden" name="confirm" value="1">
-      <button class="btn btn-primary" type="submit">Add all to My Properties</button>
+      <button class="btn btn-primary" type="submit">{{ icon.icon('plus', 15) }} Add all to my listings</button>
     </form>
   </div>
   {% endif %}

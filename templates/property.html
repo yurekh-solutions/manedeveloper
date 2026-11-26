@@ -1,8 +1,9 @@
 {% extends "base.html" %}
-{% block title %}{{ d.name }} · Mane Developers{% endblock %}
+{% import "_icons.html" as icon %}
+{% block title %}{{ d.name }} · {{ brand.agency }}{% endblock %}
 {% block content %}
 <div class="detail">
-  <a class="back" href="{{ url_for('dashboard') }}">← My Properties</a>
+  <a class="back" href="{{ url_for('dashboard') }}">{{ icon.icon('link', 14) }} Back to my listings</a>
 
   <section class="page-hero">
     <div class="hero-top">
@@ -11,28 +12,28 @@
         <p class="hero-sub">By {{ d.developer }}{% if d.property_type %} · {{ d.property_type }}{% endif %}
            {% if d.locality %} · {{ d.locality }}{% endif %}</p>
         <div class="hero-links">
-          <span class="chip {{ 'live' if d.published else 'draft' }}">{{ 'Live' if d.published else 'Draft' }}</span>
+          <span class="chip {{ 'live' if d.published else 'draft' }}">{{ 'Live — anyone can open it' if d.published else 'Draft — only you can see it' }}</span>
           {% if d.slug %}
-          <a href="{{ url_for('public_listing', slug=d.slug) }}" target="_blank" rel="noopener">{{ 'Open public page ↗' if d.published else 'Open preview link ↗' }}</a>
-          <button class="btn btn-small" type="button" onclick="copyLink()">📋 Copy link</button>
-          <span id="copiedLink" class="copied hidden">Copied ✔</span>
+          <a href="{{ url_for('public_listing', slug=d.slug) }}" target="_blank" rel="noopener">{{ icon.icon('external', 15) }} Open the buyer's page</a>
+          <button class="btn btn-small" type="button" onclick="copyLink()">{{ icon.icon('copy', 14) }} Copy link</button>
+          <span id="copiedLink" class="copied hidden">Copied</span>
           {% endif %}
         </div>
       </div>
       <div class="hero-actions">
         {% if not d.published %}
         <form method="post" action="{{ url_for('publish', pid=d.id) }}">
-          <button class="btn btn-primary" type="submit">🚀 Publish</button>
+          <button class="btn btn-primary" type="submit">{{ icon.icon('globe', 16) }} Make it live</button>
         </form>
         {% else %}
         <form method="post" action="{{ url_for('unpublish', pid=d.id) }}">
-          <button class="btn" type="submit">Set to draft</button>
+          <button class="btn" type="submit">Turn into a draft</button>
         </form>
         {% endif %}
-        <a class="btn" href="{{ url_for('edit_listing', pid=d.id) }}">Edit</a>
+        <a class="btn" href="{{ url_for('edit_listing', pid=d.id) }}">{{ icon.icon('pencil', 15) }} Edit</a>
         <form method="post" action="{{ url_for('delete_property', pid=d.id) }}"
-              onsubmit="return confirm('Delete this listing and its enquiries?')">
-          <button class="btn btn-danger" type="submit">Delete</button>
+              onsubmit="return confirm('Delete this project and every enquiry on it?')">
+          <button class="btn btn-danger" type="submit">{{ icon.icon('trash', 15) }} Delete</button>
         </form>
       </div>
     </div>
@@ -58,14 +59,18 @@
       {% endif %}
 
       <div class="panel">
-        {% if d.address %}<p>📍 {{ d.address }}</p>{% endif %}
-        {% if d.rera %}<p class="rera">✅ {{ d.rera }}</p>{% endif %}
+        {% if d.address %}<p>{{ icon.icon('pin', 16) }} {{ d.address }}</p>{% endif %}
+        {% if d.rera %}<p class="rera">{{ icon.icon('check-circle', 16) }} {{ d.rera }}</p>{% endif %}
+
+        {% if not d.configs_list and not d.highlights and not d.interiors %}
+        <p class="empty">This project has no details yet. <a href="{{ url_for('edit_listing', pid=d.id) }}">Add sizes, prices and photos</a> — an empty page gets no enquiries.</p>
+        {% endif %}
 
         {% if d.configs_list %}
-        <h2>🛏️ Configuration & Pricing</h2>
+        <h2>{{ icon.icon('ruler', 18) }} Sizes and prices</h2>
         <div class="tableScroll">
           <table class="cfg">
-            <tr><th>Config</th><th>Carpet</th><th>Price</th></tr>
+            <tr><th>Layout</th><th>Carpet area</th><th>Price</th></tr>
             {% for c in d.configs_list %}
             <tr><td>{{ c.label }}</td><td>{{ c.carpet }}</td><td class="price">{{ c.price }}</td></tr>
             {% endfor %}
@@ -74,19 +79,21 @@
         {% endif %}
 
         {% if d.highlights %}
-        <h2>🏆 Project Highlights</h2>
-        <ul>{% for h in d.highlights.splitlines() if h.strip() %}<li>✔️ {{ h.strip() }}</li>{% endfor %}</ul>
+        <h2>{{ icon.icon('star', 18) }} What makes it special</h2>
+        <ul class="ticks">{% for h in d.highlights.splitlines() if h.strip() %}<li>{{ icon.icon('check', 15) }} {{ h|neat }}</li>{% endfor %}</ul>
         {% endif %}
 
         {% if d.interiors %}
-        <h2>✨ Premium Interiors & Utilities</h2>
-        <ul>{% for h in d.interiors.splitlines() if h.strip() %}<li>🔹 {{ h.strip() }}</li>{% endfor %}</ul>
+        <h2>{{ icon.icon('home', 18) }} Inside the home</h2>
+        <ul class="dots">{% for h in d.interiors.splitlines() if h.strip() %}<li>{{ icon.icon('dot', 15) }} {{ h|neat }}</li>{% endfor %}</ul>
         {% endif %}
 
-        {% if d.connectivity %}<h2>📍 Connectivity</h2><p>{{ d.connectivity }}</p>{% endif %}
-        {% if d.notes %}<p class="notes">ℹ️ {{ d.notes }}</p>{% endif %}
+        {% if d.connectivity %}<h2>{{ icon.icon('road', 18) }} Nearby places and travel</h2><p>{{ d.connectivity|neat }}</p>{% endif %}
+        {% if d.notes %}<p class="notes">{{ icon.icon('info', 16) }} {{ d.notes|neat }}</p>{% endif %}
 
         {% if d.tags %}
+        <h2>{{ icon.icon('tag', 18) }} Search words</h2>
+        <p class="hint">These are the words buyers type to find this project.</p>
         <div class="chips">{% for t in d.tags.split(',') if t.strip() %}
           <a class="chip chip-link" href="{{ url_for('dashboard', q=t.strip()) }}">{{ t.strip() }}</a>
         {% endfor %}</div>
@@ -96,59 +103,105 @@
 
     <aside>
       <div class="panel share">
-        <h2>Client copy</h2>
-        <p class="hint">Formatted card — paste it straight into WhatsApp to a client.</p>
+        <h2>{{ icon.icon('chat', 18) }} Message to send a buyer</h2>
+        <p class="hint">Already formatted — paste it straight into WhatsApp.</p>
         <pre id="wa">{{ wa }}</pre>
-        <button class="btn btn-primary" onclick="copyWa()">📋 Copy card</button>
-        <a class="btn btn-wa" id="waShare" target="_blank" rel="noopener">Open in WhatsApp →</a>
-        <span id="copied" class="copied hidden">Copied ✔</span>
+        <button class="btn btn-primary" onclick="copyWa()">{{ icon.icon('copy', 15) }} Copy message</button>
+        <a class="btn btn-wa" id="waShare" target="_blank" rel="noopener">Open in WhatsApp</a>
+        <span id="copied" class="copied hidden">Copied</span>
+      </div>
+
+      {% if d.slug %}
+      <div class="panel qrPanel">
+        <h2>{{ icon.icon('qr', 18) }} QR code</h2>
+        <p class="hint">Print this and put it on a banner, a hoarding or your visiting card.
+           Scanning it opens this project's page, and every enquiry is marked as
+           “QR code” so you know it worked.</p>
+        <div class="qrBox">
+          <img src="{{ url_for('listing_qr_svg', slug=d.slug, size=260) }}" width="190" height="190"
+               alt="QR code for {{ d.name }}">
+        </div>
+        <div class="rowBtns">
+          <a class="btn" href="{{ url_for('listing_qr_svg', slug=d.slug, size=900) }}" download>{{ icon.icon('download', 15) }} Save QR</a>
+          <button class="btn" type="button" onclick="copyLink2('{{ url_for('public_listing', slug=d.slug, src='qr', _external=True) }}', this)">{{ icon.icon('copy', 15) }} Copy tracked link</button>
+        </div>
+        <p class="hint small">Links you can tag: <code>?src=qr</code>, <code>?src=whatsapp</code>,
+           <code>?src=portal</code>, <code>?src=walkin</code>.</p>
       </div>
 
       <div class="panel">
-        <h2>✨ Marketing &amp; SEO copy</h2>
-        <p class="hint">Auto-generated from this listing — paste into portals, Instagram or Google.</p>
-        {% for key, label in [('seo_title','SEO title'), ('meta_description','Meta description'),
-                              ('portal_description','Portal description'), ('instagram_caption','Instagram / social caption')] %}
+        <h2>{{ icon.icon('file', 18) }} PDF brochure</h2>
+        <p class="hint">One clean page with the photos, sizes, prices and a QR code. Made on your
+           own machine — nothing is uploaded anywhere.</p>
+        <a class="btn btn-primary" href="{{ url_for('property_brochure', pid=d.id) }}">{{ icon.icon('download', 15) }} Download brochure</a>
+        {% if not d.cover %}<p class="hint small">Add a photo and it becomes the front page of the brochure.</p>{% endif %}
+      </div>
+      {% endif %}
+
+      <div class="panel">
+        <h2>{{ icon.icon('image', 18) }} Website and ad text</h2>
+        <p class="hint">Written from this listing — paste into a property portal, Instagram or Google.</p>
+        {% for key, label in [('seo_title','Page title (for Google)'), ('meta_description','Short description (for Google)'),
+                              ('portal_description','Long description (for portals)'), ('instagram_caption','Instagram / social post')] %}
         <div class="copyRow">
           <label class="lbl mt">{{ label }}</label>
           <textarea readonly rows="{{ 4 if key in ('portal_description','instagram_caption') else 2 }}">{{ copy[key] }}</textarea>
-          <button class="btn" type="button" onclick="copyField(this)">📋 Copy</button>
+          <button class="btn" type="button" onclick="copyField(this)">{{ icon.icon('copy', 14) }} Copy</button>
         </div>
         {% endfor %}
       </div>
 
       <div class="panel">
-        <h2>🎬 Social reel</h2>
-        <p class="hint">A 1080×1920 vertical reel (mp4) from the uploaded photos — slow Ken&nbsp;Burns zoom/pan, with the project name, price and call-to-action overlaid. Needs at least one photo.</p>
+        <h2>{{ icon.icon('film', 18) }} Video for social media</h2>
+        <p class="hint">A vertical 1080×1920 clip (mp4) made from the uploaded photos — slow zoom
+           with the project name, price and your call-to-action on top. Needs at least one photo.</p>
         <form method="post" action="{{ url_for('make_reel', pid=d.id) }}">
-          <button class="btn btn-primary" type="submit">Generate reel</button>
+          <button class="btn btn-primary" type="submit">{{ icon.icon('film', 15) }} Make the video</button>
         </form>
         {% if reel %}
         {% set wa_num = (brand.whatsapp or '')|replace(' ','')|replace('+','')|replace('-','') %}
         {% set reel_href = url_for('static', filename=reel, _external=True) %}
-        {% set wa_text = copy.instagram_caption ~ "\n\n📹 Reel: " ~ reel_href %}
+        {% set wa_text = copy.instagram_caption ~ "\n\nVideo: " ~ reel_href %}
         {% set wa_href = ('https://wa.me/' ~ wa_num ~ '?text=' ~ wa_text|urlencode) if wa_num else ('https://wa.me/?text=' ~ wa_text|urlencode) %}
         <video class="reelPrev" src="{{ url_for('static', filename=reel) }}" controls muted playsinline></video>
         <div class="reelActions">
-          <a class="btn" href="{{ url_for('static', filename=reel) }}" download>⬇ Download reel</a>
-          <button class="btn btn-wa" type="button" onclick="shareReel('{{ reel_href }}', '{{ wa_href }}')">📲 Share on WhatsApp</button>
+          <a class="btn" href="{{ url_for('static', filename=reel) }}" download>{{ icon.icon('download', 15) }} Save video</a>
+          <button class="btn btn-wa" type="button" onclick="shareReel('{{ reel_href }}', '{{ wa_href }}')">{{ icon.icon('chat', 15) }} Send on WhatsApp</button>
         </div>
-        <p class="hint small">One click: the reel downloads and the WhatsApp chat opens with the caption ready — just tap the file to attach. No cost, no API.</p>
+        <p class="hint small">One click: the video saves and WhatsApp opens with the message ready —
+           just tap the file to attach. Runs on your machine, no outside service.</p>
         {% endif %}
       </div>
 
       <div class="panel">
-        <h2>📥 Enquiries ({{ enqs|length }})</h2>
+        <h2>{{ icon.icon('inbox', 18) }} Buyers who asked ({{ enqs|length }})</h2>
         {% if enqs %}
           {% for e in enqs %}
           <div class="enq">
-            <b>{{ e.name }}</b> · <a href="tel:{{ e.phone }}">{{ e.phone }}</a>
+            <div class="enqTop">
+              <b>{{ e.name }}</b>
+              <a href="tel:{{ e.phone }}">{{ e.phone }}</a>
+            </div>
             {% if e.message %}<p>{{ e.message }}</p>{% endif %}
             <span class="when">{{ e.created_at[:16].replace('T', ' ') }}</span>
+            <span class="chip src">{{ sources.get(e.source, 'Share link') }}</span>
+            <form method="post" action="{{ url_for('enquiry_update', eid=e.id) }}" class="inlineSave">
+              <input type="hidden" name="next" value="{{ url_for('property_detail', pid=d.id) }}">
+              <input type="hidden" name="source" value="{{ e.source or 'link' }}">
+              <input type="hidden" name="follow_up" value="{{ e.follow_up or '' }}">
+              <input type="hidden" name="note" value="{{ e.note or '' }}">
+              <select name="stage" onchange="this.form.submit()" title="How far along">
+                {% for s in stages %}
+                <option value="{{ s }}" {{ 'selected' if (e.stage or 'New') == s }}>{{ s }}</option>
+                {% endfor %}
+              </select>
+            </form>
           </div>
           {% endfor %}
+          <a class="btn" href="{{ url_for('enquiries', property=d.id) }}">Open all in the enquiries list</a>
         {% else %}
-          <p class="hint">{% if d.published %}No enquiries yet — share the public link with buyers.{% else %}Publish the listing to start receiving enquiries.{% endif %}</p>
+          <p class="hint">{% if d.published %}No enquiries yet — send the link to buyers or put the QR code up at the site.
+            {% else %}Make the project live to start receiving enquiries.{% endif %}</p>
         {% endif %}
       </div>
     </aside>
@@ -164,12 +217,18 @@ function copyWa() {
 function copyField(btn) {
   const ta = btn.parentElement.querySelector('textarea');
   navigator.clipboard.writeText(ta.value).then(() => {
-    const old = btn.textContent; btn.textContent = 'Copied ✔';
-    setTimeout(() => btn.textContent = old, 1400);
+    const old = btn.innerHTML; btn.textContent = 'Copied';
+    setTimeout(() => btn.innerHTML = old, 1400);
   });
 }
 function copyLink() {
   navigator.clipboard.writeText(publicUrl).then(() => flash('copiedLink'));
+}
+function copyLink2(url, btn) {
+  navigator.clipboard.writeText(url).then(() => {
+    const old = btn.innerHTML; btn.textContent = 'Copied';
+    setTimeout(() => btn.innerHTML = old, 1400);
+  });
 }
 function shareReel(dl, wa) {
   const a = document.createElement('a');
@@ -183,6 +242,6 @@ function flash(id) {
   setTimeout(() => el.classList.add('hidden'), 1600);
 }
 document.getElementById('waShare').href =
-  'https://wa.me/?text=' + encodeURIComponent(waText + (publicUrl ? '\n\n🔗 ' + publicUrl : ''));
+  'https://wa.me/?text=' + encodeURIComponent(waText + (publicUrl ? '\n\n' + publicUrl : ''));
 </script>
 {% endblock %}

@@ -1,20 +1,22 @@
 {% extends "base.html" %}
+{% import "_icons.html" as icon %}
 {% block content %}
 <section class="page-hero">
   <div class="hero-top">
     <div>
-      <h1>My Properties</h1>
-      <p class="hero-sub">Every listing you add becomes searchable. Type a keyword — “1 bhk”,
-         “mira road”, “vaastu”, a RERA number — and matching listings rank by relevance.</p>
+      <h1>My listings</h1>
+      <p class="hero-sub">Every project you add can be searched. Type a word — “1 bhk”,
+         “mira road”, “vaastu”, a RERA number — and the closest matches come first.</p>
     </div>
     <div class="hero-actions">
-      <a class="btn btn-primary" href="{{ url_for('new_listing') }}">+ New Listing</a>
-      <a class="btn" href="{{ url_for('import_excel') }}">Excel Import</a>
+      <a class="btn btn-primary" href="{{ url_for('new_listing') }}">{{ icon.icon('plus', 16) }} Add a project</a>
+      <a class="btn" href="{{ url_for('import_excel') }}">{{ icon.icon('sheet', 16) }} Add from an Excel sheet</a>
     </div>
   </div>
 
   <div class="searchwrap">
     <form method="get" action="{{ url_for('dashboard') }}">
+      {{ icon.icon('search', 17) }}
       <input id="q" name="q" type="text" autocomplete="off"
              placeholder="Search — 1 BHK, Kanakia Road, elevator, 51700051908…"
              value="{{ query }}">
@@ -24,89 +26,154 @@
   </div>
 </section>
 
+{% if stale.count %}
+<section class="staleWatch">
+  <h2>{{ icon.icon('alert', 16) }} Needs your attention <span class="count">{{ stale.count }}</span></h2>
+  <div class="staleGrid">
+    {% if stale.drafts %}
+    <div class="staleCol">
+      <h3>Drafts left sitting</h3>
+      <p class="hint small">Added a week ago or more and still not public.</p>
+      {% for s in stale.drafts %}
+      <a href="{{ url_for('property_detail', pid=s.id) }}">{{ s.name }}
+         <span class="when">{{ s.age }} days</span></a>
+      {% endfor %}
+    </div>
+    {% endif %}
+    {% if stale.waiting %}
+    <div class="staleCol">
+      <h3>Enquiries not called yet</h3>
+      <p class="hint small">Marked “New” for over three days.</p>
+      {% for e in stale.waiting %}
+      <a href="{{ url_for('enquiries') }}?q={{ e.phone }}">{{ e.name }} · {{ e.pname or 'a listing' }}
+         <span class="when">{{ e.created_at[:10] }}</span></a>
+      {% endfor %}
+    </div>
+    {% endif %}
+    {% if stale.overdue %}
+    <div class="staleCol">
+      <h3>Follow-up due</h3>
+      <p class="hint small">The date you set has passed.</p>
+      {% for e in stale.overdue %}
+      <a href="{{ url_for('enquiries') }}?q={{ e.phone }}">{{ e.name }} · {{ e.pname or 'a listing' }}
+         <span class="when">due {{ e.follow_up }}</span></a>
+      {% endfor %}
+    </div>
+    {% endif %}
+    {% if stale.quiet %}
+    <div class="staleCol">
+      <h3>Live but nobody asked</h3>
+      <p class="hint small">Public for two weeks with no enquiry. Share the link again.</p>
+      {% for s in stale.quiet %}
+      <a href="{{ url_for('property_detail', pid=s.id) }}">{{ s.name }}
+         <span class="when">{{ s.age }} days</span></a>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
+</section>
+{% endif %}
+
 <div class="stats">
-  <div class="stat"><b>{{ total }}</b><span>Listings</span></div>
+  <div class="stat"><b>{{ total }}</b><span>Projects</span></div>
   <div class="stat"><b>{{ all | selectattr('published') | list | length }}</b><span>Live</span></div>
   <div class="stat"><b>{{ all | rejectattr('published') | list | length }}</b><span>Drafts</span></div>
   <div class="stat"><b>{{ all | sum(attribute='enq') }}</b><span>Enquiries</span></div>
 </div>
 
+{% set items = results if query else all %}
+{% if items %}
+<form method="post" action="{{ url_for('bulk') }}" class="bulkForm" id="bulkForm">
+{% endif %}
+
 {% if query %}
 <section class="results">
-  <h2>Ranked results for “{{ query }}” <span class="count">{{ results|length }}</span></h2>
-  {% if results %}
+  <h2>Results for “{{ query }}” <span class="count">{{ results|length }}</span></h2>
   <div class="grid">
     {% for d in results %}
     <div class="cardwrap">
-    <a class="card" href="{{ url_for('property_detail', pid=d.id) }}">
-      <div class="card-cover">
-        {% if d.cover %}<img src="{{ url_for('static', filename=d.cover) }}" alt="{{ d.name }}" loading="lazy">
-        {% else %}<span class="cover-ph" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6M9 10h.01M15 10h.01"/></svg></span>{% endif %}
-        <span class="chip {{ 'live' if d.published else 'draft' }}">{{ 'Live' if d.published else 'Draft' }}</span>
-      </div>
-      <div class="card-body">
-        <div class="card-top">
-          <h3>{{ d.name }}</h3>
-          <span class="score" title="Keyword match score">{{ d.score }}</span>
+      <label class="tick" title="Choose this project">
+        <input type="checkbox" name="ids" value="{{ d.id }}">
+      </label>
+      <a class="card" href="{{ url_for('property_detail', pid=d.id) }}">
+        <div class="card-cover">
+          {% if d.cover %}<img src="{{ url_for('static', filename=d.cover) }}" alt="{{ d.name }}" loading="lazy">
+          {% else %}<span class="cover-ph" aria-hidden="true">{{ icon.icon('building', 34) }}</span>{% endif %}
+          <span class="chip {{ 'live' if d.published else 'draft' }}">{{ 'Live' if d.published else 'Draft' }}</span>
         </div>
-        <p class="sub">{{ d.developer }} · {{ d.locality }}</p>
-        <div class="chips">
-          {% for c in d.configs_list %}<span class="chip">{{ c.label }} · {{ c.price }}</span>{% endfor %}
+        <div class="card-body">
+          <div class="card-top">
+            <h3>{{ d.name }}</h3>
+            <span class="score" title="How well it matched your words">{{ d.score }}</span>
+          </div>
+          <p class="sub">{{ d.developer }} · {{ d.locality }}</p>
+          <div class="chips">
+            {% for c in d.configs_list %}<span class="chip">{{ c.label }} · {{ c.price }}</span>{% endfor %}
+          </div>
+          <p class="matched">Matched on: {{ d.matched|join(', ') }}</p>
         </div>
-        <p class="matched">Matched on: {{ d.matched|join(', ') }}</p>
+      </a>
+      {% if d.slug %}
+      <div class="cardbar">
+        <a href="{{ url_for('public_listing', slug=d.slug) }}" target="_blank" rel="noopener">{{ icon.icon('external', 14) }} {{ 'See public page' if d.published else 'See preview' }}</a>
+        <button type="button" onclick="copyShare(this)" data-url="{{ url_for('public_listing', slug=d.slug, _external=True) }}">{{ icon.icon('copy', 14) }} Copy link</button>
       </div>
-    </a>
-    {% if d.slug %}
-    <div class="cardbar">
-      <a href="{{ url_for('public_listing', slug=d.slug) }}" target="_blank" rel="noopener">{{ 'Public page ↗' if d.published else 'Preview link ↗' }}</a>
-      <button type="button" onclick="copyShare(this)" data-url="{{ url_for('public_listing', slug=d.slug, _external=True) }}">📋 Copy link</button>
-    </div>
-    {% endif %}
+      {% endif %}
     </div>
     {% endfor %}
   </div>
-  {% else %}
-  <p class="empty">No listing matches this keyword. Try another word or add the project.</p>
-  {% endif %}
 </section>
 {% else %}
 <section class="results">
-  <h2>All listings <span class="count">{{ total }}</span></h2>
-  {% if all %}
+  <h2>All projects <span class="count">{{ total }}</span></h2>
   <div class="grid">
     {% for d in all %}
     <div class="cardwrap">
-    <a class="card" href="{{ url_for('property_detail', pid=d.id) }}">
-      <div class="card-cover">
-        {% if d.cover %}<img src="{{ url_for('static', filename=d.cover) }}" alt="{{ d.name }}" loading="lazy">
-        {% else %}<span class="cover-ph" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6M9 10h.01M15 10h.01"/></svg></span>{% endif %}
-        <span class="chip {{ 'live' if d.published else 'draft' }}">{{ 'Live' if d.published else 'Draft' }}</span>
-      </div>
-      <div class="card-body">
-        <div class="card-top"><h3>{{ d.name }}</h3></div>
-        <p class="sub">{{ d.developer }} · {{ d.locality }}</p>
-        <div class="chips">
-          {% for c in d.configs_list %}<span class="chip">{{ c.label }} · {{ c.price }}</span>{% endfor %}
+      <label class="tick" title="Choose this project">
+        <input type="checkbox" name="ids" value="{{ d.id }}">
+      </label>
+      <a class="card" href="{{ url_for('property_detail', pid=d.id) }}">
+        <div class="card-cover">
+          {% if d.cover %}<img src="{{ url_for('static', filename=d.cover) }}" alt="{{ d.name }}" loading="lazy">
+          {% else %}<span class="cover-ph" aria-hidden="true">{{ icon.icon('building', 34) }}</span>{% endif %}
+          <span class="chip {{ 'live' if d.published else 'draft' }}">{{ 'Live' if d.published else 'Draft' }}</span>
         </div>
-        <p class="matched">📥 {{ d.enq }} enquir{{ 'y' if d.enq == 1 else 'ies' }}
-           {% if not d.published %}· not public yet{% endif %}</p>
+        <div class="card-body">
+          <div class="card-top"><h3>{{ d.name }}</h3></div>
+          <p class="sub">{{ d.developer }} · {{ d.locality }}</p>
+          <div class="chips">
+            {% for c in d.configs_list %}<span class="chip">{{ c.label }} · {{ c.price }}</span>{% endfor %}
+          </div>
+          <p class="matched">{{ icon.icon('inbox', 14) }} {{ d.enq }} buyer{{ '' if d.enq == 1 else 's' }} asked
+             {% if not d.published %}· only you can see it yet{% endif %}</p>
+        </div>
+      </a>
+      {% if d.slug %}
+      <div class="cardbar">
+        <a href="{{ url_for('public_listing', slug=d.slug) }}" target="_blank" rel="noopener">{{ icon.icon('external', 14) }} {{ 'See public page' if d.published else 'See preview' }}</a>
+        <button type="button" onclick="copyShare(this)" data-url="{{ url_for('public_listing', slug=d.slug, _external=True) }}">{{ icon.icon('copy', 14) }} Copy link</button>
       </div>
-    </a>
-    {% if d.slug %}
-    <div class="cardbar">
-      <a href="{{ url_for('public_listing', slug=d.slug) }}" target="_blank" rel="noopener">{{ 'Public page ↗' if d.published else 'Preview link ↗' }}</a>
-      <button type="button" onclick="copyShare(this)" data-url="{{ url_for('public_listing', slug=d.slug, _external=True) }}">📋 Copy link</button>
-    </div>
-    {% endif %}
+      {% endif %}
     </div>
     {% endfor %}
   </div>
-  {% else %}
-  <p class="empty">Nothing here yet. Add your first project or import the sheet you already maintain.</p>
-  {% endif %}
 </section>
+{% endif %}
+
+{% if items %}
+<div class="bulkbar" id="bulkbar">
+  <label class="tickAll"><input type="checkbox" id="tickAll"> Select all</label>
+  <span class="bulkCount" id="bulkCount">0 chosen</span>
+  <div class="bulkActions">
+    <button class="btn" type="submit" name="do" value="publish">{{ icon.icon('globe', 15) }} Make live</button>
+    <button class="btn" type="submit" name="do" value="unpublish">{{ icon.icon('file', 15) }} Make drafts</button>
+    <button class="btn" type="submit" name="do" value="reels">{{ icon.icon('film', 15) }} Make reels</button>
+    <button class="btn btn-primary" type="submit" name="do" value="brochures">{{ icon.icon('download', 15) }} Download brochures</button>
+  </div>
+</div>
+</form>
+{% else %}
+<p class="empty">Nothing here yet. Add your first project, or import the Excel sheet you already keep.</p>
 {% endif %}
 
 <script>
@@ -131,10 +198,29 @@ qInput.addEventListener('blur', () => setTimeout(() => box.classList.add('hidden
 function pick(el) { qInput.value = el.dataset.w; qInput.form.submit(); }
 function copyShare(btn) {
   navigator.clipboard.writeText(btn.dataset.url).then(() => {
-    const old = btn.textContent;
-    btn.textContent = 'Copied ✔';
-    setTimeout(() => btn.textContent = old, 1400);
+    const old = btn.innerHTML;
+    btn.textContent = 'Copied';
+    setTimeout(() => btn.innerHTML = old, 1400);
   });
 }
+
+// bulk choose — count as you tick, so the bar always says what will happen
+const all = document.querySelectorAll('input[name="ids"]');
+const tickAll = document.getElementById('tickAll');
+const countEl = document.getElementById('bulkCount');
+function refreshCount() {
+  const n = document.querySelectorAll('input[name="ids"]:checked').length;
+  if (countEl) countEl.textContent = n + ' chosen';
+  if (tickAll) tickAll.checked = n === all.length && n > 0;
+}
+all.forEach(cb => cb.addEventListener('change', refreshCount));
+if (tickAll) tickAll.addEventListener('change', () => {
+  all.forEach(cb => cb.checked = tickAll.checked);
+  refreshCount();
+});
+document.getElementById('bulkForm')?.addEventListener('submit', e => {
+  const n = document.querySelectorAll('input[name="ids"]:checked').length;
+  if (!n) { e.preventDefault(); alert('Tick at least one project first.'); }
+});
 </script>
 {% endblock %}

@@ -1,0 +1,126 @@
+{% extends "base.html" %}
+{% import "_icons.html" as icon %}
+{% block title %}Reports · {{ site_name }}{% endblock %}
+{% block content %}
+<section class="page-hero">
+  <div class="hero-top">
+    <div>
+      <h1>Reports</h1>
+      <p class="hero-sub">Which projects bring people in, which channel works best, and how the
+         enquiries moved over the last few weeks. All counted from your own listings.</p>
+    </div>
+    <div class="hero-actions">
+      {% for d in [7, 30, 90] %}
+      <a class="btn {{ 'btn-primary' if d == days else '' }}" href="{{ url_for('analytics', days=d) }}">{{ d }} days</a>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+<div class="stats">
+  <div class="stat"><b>{{ total }}</b><span>Enquiries in total</span></div>
+  <div class="stat"><b>{{ week }}</b><span>Last 7 days</span></div>
+  <div class="stat"><b>{{ live }}</b><span>Live projects</span></div>
+  <div class="stat"><b>{{ drafts }}</b><span>Drafts</span></div>
+  <div class="stat"><b>{{ photos }}</b><span>Photos added</span></div>
+</div>
+
+{% if week and prev_week %}
+<p class="trendNote">
+  {% if week > prev_week %}Up from {{ prev_week }} the week before — good.
+  {% elif week < prev_week %}Down from {{ prev_week }} the week before.
+  {% else %}Same as the week before.{% endif %}
+</p>
+{% endif %}
+
+<div class="panel-grid">
+  <div>
+    <div class="panel">
+      <h2>{{ icon.icon('chart', 18) }} Enquiries per day</h2>
+      <p class="hint">Last {{ days }} days. A tall bar means that day worked.</p>
+      <div class="bars">
+        {% for day, c in trend %}
+        <div class="barCol" title="{{ day }}: {{ c }} enquiry{{ '' if c == 1 else 'ies' }}">
+          <span class="bar" style="height: {{ (100 * c // (peak or 1)) if peak else 0 }}%"></span>
+          {% if loop.index % 7 == 0 or loop.last %}<em>{{ day[5:] }}</em>{% endif %}
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>{{ icon.icon('building', 18) }} Projects that bring enquiries</h2>
+      {% if top and top[0].enq %}
+      <div class="tableScroll">
+        <table class="rank">
+          <tr><th>#</th><th>Project</th><th>Status</th><th>Enquiries</th></tr>
+          {% for p in top %}
+          {% if p.enq %}
+          <tr>
+            <td>{{ loop.index }}</td>
+            <td><a href="{{ url_for('property_detail', pid=p.id) }}">{{ p.name }}</a></td>
+            <td><span class="chip {{ 'live' if p.published else 'draft' }}">{{ 'Live' if p.published else 'Draft' }}</span></td>
+            <td class="num">{{ p.enq }}</td>
+          </tr>
+          {% endif %}
+          {% endfor %}
+        </table>
+      </div>
+      {% else %}
+      <p class="empty">No enquiries yet. Share a link or put the QR code up at the site.</p>
+      {% endif %}
+    </div>
+
+    {% if quiet %}
+    <div class="panel warnPanel">
+      <h2>{{ icon.icon('alert', 18) }} Live, but nobody has asked</h2>
+      <p class="hint">These are public and have not had one enquiry. New photos and a shared link
+         usually change that.</p>
+      <div class="chips">
+        {% for p in quiet %}
+        <a class="chip chip-link" href="{{ url_for('property_detail', pid=p.id) }}">{{ p.name }}</a>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+  </div>
+
+  <aside>
+    <div class="panel">
+      <h2>{{ icon.icon('globe', 18) }} Where buyers come from</h2>
+      <p class="hint">Set automatically from the link or QR code they used. You can correct it on the
+         Enquiries page.</p>
+      <div class="rows">
+        {% for key, label, c in by_source %}
+        <div class="rowItem">
+          <span class="rowLbl">{{ label }}</span>
+          <span class="rowBar"><i style="width: {{ (100 * c // src_max) if src_max else 0 }}%"></i></span>
+          <b>{{ c }}</b>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>{{ icon.icon('inbox', 18) }} How far each enquiry got</h2>
+      <div class="rows">
+        {% for s, c in by_stage %}
+        <div class="rowItem">
+          <span class="rowLbl">{{ s }}</span>
+          <span class="rowBar"><i style="width: {{ (100 * c // stage_max) if stage_max else 0 }}%"></i></span>
+          <b>{{ c }}</b>
+        </div>
+        {% endfor %}
+      </div>
+      <p class="hint small">“Not called yet” is the number to keep near zero.</p>
+    </div>
+
+    <div class="panel">
+      <h2>{{ icon.icon('briefcase', 18) }} Your public pages</h2>
+      <p class="hint">This is what a buyer sees when they open your link.</p>
+      <a class="btn btn-primary" href="{{ url_for('portfolio') }}" target="_blank" rel="noopener">
+        {{ icon.icon('external', 15) }} Open the projects page</a>
+    </div>
+  </aside>
+</div>
+{% endblock %}

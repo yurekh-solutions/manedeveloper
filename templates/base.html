@@ -1,3 +1,4 @@
+{% import "_icons.html" as icon %}
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -25,24 +26,35 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Cardo:ital@0;1&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
-{% set is_public = request.endpoint in ('public_listing', 'public_enquiry') %}
+{% set is_public = request.endpoint in ('public_listing', 'public_enquiry', 'portfolio') %}
 <body class="{{ 'public-body' if is_public else '' }}">
 <header class="topbar">
-  <a class="brand" href="{{ url_for('public_listing', slug=d.slug) if (is_public and d and d.slug) else url_for('dashboard') }}">
+  <a class="brand" href="{{ url_for('public_listing', slug=d.slug) if (request.endpoint == 'public_listing' and d and d.slug) else url_for('portfolio' if is_public else 'dashboard') }}">
     <img class="brand-logo" src="{{ url_for('static', filename=brand.logo) }}" alt="{{ brand.agency }}">
   </a>
   {% if is_public %}
-  <nav><a class="btn btn-primary" href="#enquire">Enquire now</a></nav>
+  <nav>
+    <a href="{{ url_for('portfolio') }}">{{ icon.icon('briefcase', 16) }} All projects</a>
+    <a class="btn btn-primary" href="#enquire">{{ icon.icon('send', 16) }} {{ copy.cta if copy else 'Enquire now' }}</a>
+  </nav>
   {% else %}
   <nav>
-    <a href="{{ url_for('dashboard') }}">My Properties</a>
-    <a href="{{ url_for('import_excel') }}">Excel Import</a>
-    <a class="btn btn-primary" href="{{ url_for('new_listing') }}">+ New Listing</a>
-    <span class="nav-user" title="{{ session.owner.email }}">{{ session.owner.email }}</span>
-    <a href="{{ url_for('brand_settings') }}">Brand</a>
-    <a href="{{ url_for('team') }}">Team</a>
-    <a href="{{ url_for('change_password') }}">Password</a>
-    <a href="{{ url_for('logout') }}">Log out</a>
+    <a href="{{ url_for('dashboard') }}">{{ icon.icon('building', 16) }} My listings</a>
+    <a href="{{ url_for('enquiries') }}">{{ icon.icon('inbox', 16) }} Enquiries</a>
+    <a href="{{ url_for('analytics') }}">{{ icon.icon('chart', 16) }} Reports</a>
+    <a class="btn btn-primary" href="{{ url_for('new_listing') }}">{{ icon.icon('plus', 16) }} Add a project</a>
+    <details class="navMore">
+      <summary>{{ icon.icon('users', 16) }} More</summary>
+      <div class="navDrop">
+        <span class="nav-user" title="Signed in as">{{ session.owner.email }}</span>
+        <a href="{{ url_for('import_excel') }}">{{ icon.icon('sheet', 16) }} Add from an Excel sheet</a>
+        <a href="{{ url_for('portfolio') }}" target="_blank" rel="noopener">{{ icon.icon('globe', 16) }} See the public site</a>
+        <a href="{{ url_for('brand_settings') }}">{{ icon.icon('store', 16) }} Business details</a>
+        <a href="{{ url_for('team') }}">{{ icon.icon('users', 16) }} Who can sign in</a>
+        <a href="{{ url_for('change_password') }}">{{ icon.icon('lock', 16) }} Password</a>
+        <a href="{{ url_for('logout') }}">{{ icon.icon('logout', 16) }} Log out</a>
+      </div>
+    </details>
   </nav>
   {% endif %}
 </header>
@@ -54,11 +66,12 @@
 </main>
 {% if is_public %}
 <footer class="pub-footer">
-  <img class="brand-logo" src="{{ url_for('static', filename='logo.png') }}" alt="Mane Developers">
-  <p>Premium residential &amp; commercial projects by Mane Developers.</p>
+  <img class="brand-logo" src="{{ url_for('static', filename=brand.logo) }}" alt="{{ brand.agency }}">
+  <p>{{ brand.tagline }}</p>
+  <p class="pubFootLinks"><a href="{{ url_for('portfolio') }}">See all our projects</a></p>
 </footer>
 {% else %}
-<footer>Mane Developers · Local property desk · runs on your machine</footer>
+<footer>Mane Developers · your property desk · everything stays on your own computer</footer>
 {% endif %}
 <script src="{{ url_for('static', filename='upload.js') }}"></script>
 </body>

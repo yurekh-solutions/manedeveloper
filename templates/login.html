@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+{% import "_icons.html" as icon %}
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -16,7 +17,7 @@
   <div class="auth-card">
     <img class="auth-logo" src="{{ url_for('static', filename='logo.png') }}" alt="Mane Developers">
     <h1>Property Desk</h1>
-    <p class="auth-sub">Sign in to manage your listings and enquiries.</p>
+    <p class="auth-sub">Sign in to add projects, send buyer links and see who enquired.</p>
 
     {% if error %}<div class="auth-err">{{ error }}</div>{% endif %}
 
@@ -42,15 +43,15 @@
     {% if using_default %}
     <p class="auth-hint">
       {% if starter_password %}
-      First sign-in: <code>{{ admin_email }}</code> / <code>{{ starter_password }}</code>.
+      First time in: use <code>{{ admin_email }}</code> / <code>{{ starter_password }}</code>.
       {% else %}
       Sign in with <code>{{ admin_email }}</code> and your admin password.
       {% endif %}
-      Change it any time under <strong>Password</strong> once you're in.
+      Once you are in, open <strong>Password</strong> to choose your own.
     </p>
     {% endif %}
 
-    <p class="auth-foot">Mane Developers · internal tool</p>
+    <p class="auth-foot">Mane Developers · for our team only</p>
   </div>
 </div>
 

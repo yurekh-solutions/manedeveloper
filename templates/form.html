@@ -1,27 +1,29 @@
 {% extends "base.html" %}
-{% block title %}{{ 'Edit · ' + d.name if d else 'New Listing · Mane Developers' }}{% endblock %}
+{% import "_icons.html" as icon %}
+{% block title %}{{ 'Edit ' + d.name if d else 'Add a project' }} · {{ site_name }}{% endblock %}
 {% block content %}
 {% set p = d or {} %}
 {% set cfgs = p.get('configs_list', []) %}
 {% set existing = p.get('media_list', []) %}
 <div class="formpage">
-  <a class="back" href="{{ url_for('dashboard') }}">← My Properties</a>
+  <a class="back" href="{{ url_for('dashboard') }}">{{ icon.icon('link', 14) }} Back to my listings</a>
 
   <section class="page-hero">
     <div class="hero-top">
       <div>
-        <h1>{{ 'Edit ' + d.name if d else 'New listing' }}</h1>
+        <h1>{{ 'Edit ' + d.name if d else 'Add a project' }}</h1>
         <p class="hero-sub">
-          {% if d %}Change anything and save — the public page updates instantly.{% else %}
-          Answer a few quick questions or paste the property text; the reader fills the fields. Add photos, then publish.{% endif %}
+          {% if d %}Change anything and save — the buyer's page updates straight away.{% else %}
+          Answer a few quick questions, or paste the property text you already have and we fill the
+          fields for you. Then add photos and make it live.{% endif %}
         </p>
       </div>
       <div class="hero-actions">
         {% if d and d.slug %}
-        <a class="btn" href="{{ url_for('public_listing', slug=d.slug) }}" target="_blank">{{ 'View public page ↗' if d.published else 'View preview link ↗' }}</a>
+        <a class="btn" href="{{ url_for('public_listing', slug=d.slug) }}" target="_blank">{{ icon.icon('external', 15) }} {{ 'See the buyer\'s page' if d.published else 'See the preview' }}</a>
         {% endif %}
         {% if d and not d.published %}
-        <span class="chip draft">Draft — link is a private preview, not public</span>
+        <span class="chip draft">Draft — the link is a private preview, not public</span>
         {% endif %}
       </div>
     </div>
@@ -30,8 +32,8 @@
   {% if not d %}
   <div class="wizard" id="wizard">
     <div class="wz-head">
-      <h2>🧭 Guided intake</h2>
-      <button type="button" class="wz-skip" onclick="skipWizard()">Skip — fill manually</button>
+      <h2>{{ icon.icon('check-circle', 18) }} Answer a few quick questions</h2>
+      <button type="button" class="wz-skip" onclick="skipWizard()">Skip — I will fill it myself</button>
     </div>
     <div class="wz-step" data-step="0">
       <label>Project name<input id="wz_name" placeholder="e.g. Surya Heritage"></label>
@@ -47,11 +49,11 @@
           <option>Office space</option><option>Plot</option><option>Mixed use</option></select></label>
     </div>
     <div class="wz-step hidden" data-step="3">
-      <label>Configurations &amp; pricing <span class="small">one per line — 2 BHK – 685 sq ft – ₹1.35 Cr</span></label>
+      <label>Sizes and prices <span class="small">one per line — 2 BHK – 685 sq ft – ₹1.35 Cr</span></label>
       <textarea id="wz_configs" rows="4" placeholder="2 BHK – 685 sq ft – ₹1.35 Cr&#10;3 BHK – 965 sq ft – ₹1.82 Cr"></textarea>
     </div>
     <div class="wz-step hidden" data-step="4">
-      <label>Top highlights <span class="small">one per line</span></label>
+      <label>What makes it special <span class="small">one per line</span></label>
       <textarea id="wz_highlights" rows="4" placeholder="42% open greenery&#10;Clubhouse + pool"></textarea>
     </div>
     <div class="wz-step hidden" data-step="5">
@@ -59,18 +61,19 @@
       <label>Address<input id="wz_address" placeholder="Survey no, road, pincode"></label>
     </div>
     <div class="wz-foot">
-      <button type="button" class="btn" id="wzBack" onclick="wzMove(-1)">← Back</button>
+      <button type="button" class="btn" id="wzBack" onclick="wzMove(-1)">Back</button>
       <span class="wz-dots" id="wzDots"></span>
-      <button type="button" class="btn btn-primary" id="wzNext" onclick="wzMove(1)">Next →</button>
+      <button type="button" class="btn btn-primary" id="wzNext" onclick="wzMove(1)">Next</button>
     </div>
   </div>
 
   <div class="pastebox">
-    <h2>📋 Or paste the description</h2>
-    <p class="hint">WhatsApp / portal text with 🛏️ configurations, 🏆 highlights etc. — we map it to the fields.</p>
+    <h2>{{ icon.icon('copy', 18) }} Or paste the description you already have</h2>
+    <p class="hint">Text from WhatsApp or a property portal — sizes, prices, highlights and so on.
+       We read it and fill the fields below.</p>
     <textarea id="paste" rows="7" placeholder="Paste the full property description here…"></textarea>
     <div class="paste-actions">
-      <button type="button" class="btn btn-primary" onclick="autofill()">Fill the form</button>
+      <button type="button" class="btn btn-primary" onclick="autofill()">Fill the form for me</button>
       <span id="fillmsg" class="small"></span>
     </div>
   </div>
@@ -82,7 +85,7 @@
     <div class="form-section">
       <h2>Project basics</h2>
       <div class="form-grid">
-        <label class="lbl">Project name *<input name="name" value="{{ p.get('name','') }}" required></label>
+        <label class="lbl">Project name *<input id="pname" name="name" value="{{ p.get('name','') }}" required></label>
         <label class="lbl">Developer / builder<input name="developer" value="{{ p.get('developer','') }}"></label>
         <label class="lbl">Property type
           <select name="property_type">
@@ -96,42 +99,43 @@
         <label class="lbl">RERA number<input name="rera" value="{{ p.get('rera','') }}" placeholder="e.g. P52100009045"></label>
         <label class="lbl full">Address<input name="address" value="{{ p.get('address','') }}" placeholder="Survey no, road, pincode"></label>
       </div>
+      <div id="dupWarn" class="dupWarn hidden"></div>
     </div>
 
     <div class="form-section">
-      <h2>Configurations &amp; pricing</h2>
-      <div class="cfghead"><span>Config</span><span>Carpet area</span><span>Price</span><span></span></div>
+      <h2>Sizes and prices</h2>
+      <div class="cfghead"><span>Layout</span><span>Carpet area</span><span>Price</span><span></span></div>
       <div id="cfgWrap">
         {% for c in cfgs %}
         <div class="cfgrow">
           <input name="cfg_label" value="{{ c.label }}" placeholder="2 BHK">
           <input name="cfg_carpet" value="{{ c.carpet }}" placeholder="685 sq ft">
           <input name="cfg_price" value="{{ c.price }}" placeholder="₹1.35 Cr">
-          <button type="button" class="btn ghost cfgdel" title="Remove" onclick="delCfg(this)">✕</button>
+          <button type="button" class="btn ghost cfgdel" title="Remove this one" onclick="delCfg(this)">{{ icon.icon('x', 14) }}</button>
         </div>
         {% endfor %}
       </div>
-      <button type="button" class="btn" onclick="addCfg()">＋ Add configuration</button>
+      <button type="button" class="btn" onclick="addCfg()">{{ icon.icon('plus', 15) }} Add another size</button>
     </div>
 
     <div class="form-section">
-      <h2>What makes it sell</h2>
+      <h2>Details that help you sell</h2>
       <div class="form-grid tight">
-        <label class="lbl full">Project highlights (one per line)
-          <textarea name="highlights" rows="5" placeholder="One highlight per line">{{ p.get('highlights','') }}</textarea></label>
-        <label class="lbl full">Interiors &amp; utilities (one per line)
+        <label class="lbl full">What makes it special (one per line)
+          <textarea name="highlights" rows="5" placeholder="One point per line">{{ p.get('highlights','') }}</textarea></label>
+        <label class="lbl full">Inside the home (one per line)
           <textarea name="interiors" rows="4" placeholder="Premium fittings, modular kitchen…">{{ p.get('interiors','') }}</textarea></label>
-        <label class="lbl full">Connectivity
-          <input name="connectivity" value="{{ p.get('connectivity','') }}" placeholder="Near expressway, metro…"></label>
-        <label class="lbl full">Search tags <span class="small">locality, landmarks, amenities — improves search &amp; SEO</span>
+        <label class="lbl full">Nearby places and travel
+          <input name="connectivity" value="{{ p.get('connectivity','') }}" placeholder="Near expressway, metro, school, hospital…"></label>
+        <label class="lbl full">Words buyers search for <span class="small">locality, landmarks, amenities — this is how the project gets found</span>
           <input name="tags" value="{{ p.get('tags','') }}" placeholder="miragaon, venkatgiri, near school"></label>
-        <label class="lbl full">Notes for team / clients
+        <label class="lbl full">Notes for your team and clients
           <textarea name="notes" rows="3">{{ p.get('notes','') }}</textarea></label>
       </div>
     </div>
 
     <div class="form-section">
-      <h2>Photos &amp; video</h2>
+      <h2>Photos and video</h2>
       {% if existing %}
       <div class="mediaGrid">
         {% for m in existing %}
@@ -141,10 +145,10 @@
           <label class="mediaDel"><input type="checkbox" name="media_del" value="{{ m.path }}"><span>Remove</span></label>
           {% elif m.kind == 'video' and m.path %}
           <video src="{{ url_for('static', filename=m.path) }}" muted></video>
-          <span class="mediaTag">🎬 Video</span>
+          <span class="mediaTag">{{ icon.icon('film', 14) }} Video</span>
           <label class="mediaDel"><input type="checkbox" name="media_del" value="{{ m.path }}"><span>Remove</span></label>
           {% elif m.url %}
-          <span class="mediaTag">🎬 {{ m.url[:36] }}…</span>
+          <span class="mediaTag">{{ icon.icon('film', 14) }} {{ m.url[:36] }}…</span>
           {% endif %}
         </div>
         {% endfor %}
@@ -152,7 +156,7 @@
       {% endif %}
       <div class="dz">
         <input type="file" name="photos" accept="image/*" multiple>
-        <span class="dz-ico">🖼️</span>
+        <span class="dz-ico">{{ icon.icon('image', 26) }}</span>
         <span class="dz-t">Drop photos here</span>
         <span class="dz-s">or click to choose · jpg / png / webp</span>
         <span class="dz-file"></span>
@@ -161,7 +165,7 @@
       </div>
       <div class="dz">
         <input type="file" name="video_file" accept="video/*">
-        <span class="dz-ico">🎬</span>
+        <span class="dz-ico">{{ icon.icon('film', 26) }}</span>
         <span class="dz-t">Add a video walkthrough</span>
         <span class="dz-s">optional · mp4 / webm / mov</span>
         <span class="dz-file"></span>
@@ -174,9 +178,9 @@
     <div class="savebar">
       <a class="btn ghost" href="{{ url_for('property_detail', pid=d.id) if d else url_for('dashboard') }}">Cancel</a>
       <div>
-        <button class="btn" type="submit" name="action" value="save">Save &amp; close</button>
+        <button class="btn" type="submit" name="action" value="save">Save</button>
         <button class="btn btn-primary" type="submit" name="action" value="publish">
-          {{ 'Save &amp; publish' if d else 'Save &amp; publish' }}</button>
+          {{ icon.icon('globe', 15) }} Save and make it live</button>
       </div>
     </div>
   </form>
@@ -191,7 +195,7 @@ function wzRender() {
   document.querySelectorAll('#wizard .wz-step').forEach(s =>
     s.classList.toggle('hidden', +s.dataset.step !== wzIdx));
   document.getElementById('wzBack').style.visibility = wzIdx ? 'visible' : 'hidden';
-  document.getElementById('wzNext').textContent = wzIdx === WZ_STEPS - 1 ? 'Finish ✓' : 'Next →';
+  document.getElementById('wzNext').textContent = wzIdx === WZ_STEPS - 1 ? 'Finish' : 'Next';
   const dots = [...Array(WZ_STEPS).keys()].map(i =>
     `<i class="dot ${i === wzIdx ? 'on' : ''}"></i>`).join('');
   document.getElementById('wzDots').innerHTML = dots;
@@ -231,18 +235,6 @@ function wzApply() {
 }
 document.addEventListener('DOMContentLoaded', wzRender);
 
-function addCfg(label = '', carpet = '', price = '') {
-  const row = document.createElement('div');
-  row.className = 'cfgrow';
-  row.innerHTML =
-    `<input name="cfg_label" placeholder="2 BHK" value="${label}">` +
-    `<input name="cfg_carpet" placeholder="685 sq ft" value="${carpet}">` +
-    `<input name="cfg_price" placeholder="₹1.35 Cr" value="${price}">` +
-    `<button type="button" class="btn ghost cfgdel" title="Remove" onclick="delCfg(this)">✕</button>`;
-  document.getElementById('cfgWrap').appendChild(row);
-}
-function delCfg(btn) { btn.parentElement.remove(); }
-
 function autofill() {
   const text = document.getElementById('paste').value.trim();
   const msg = document.getElementById('fillmsg');
@@ -261,25 +253,64 @@ function autofill() {
       });
       document.getElementById('cfgWrap').innerHTML = '';
       (d.configs_list || d.configs || []).forEach(c => addCfg(c.label, c.carpet, c.price));
-      msg.textContent = 'Fields filled ✔ — review and add photos.';
+      msg.textContent = 'Fields filled — review the details and add photos.';
       document.querySelector('.form-section').scrollIntoView({ behavior: 'smooth' });
     })
     .catch(() => msg.textContent = 'Could not read the text.');
 }
 </script>
-{% else %}
+{% endif %}
+
 <script>
+// Rows and the "already added?" check — the same on the add form and the edit form.
+const X_ICO = '<svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" ' +
+  'stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+
 function addCfg(label = '', carpet = '', price = '') {
   const row = document.createElement('div');
   row.className = 'cfgrow';
   row.innerHTML =
-    `<input name="cfg_label" placeholder="2 BHK" value="${label}">` +
-    `<input name="cfg_carpet" placeholder="685 sq ft" value="${carpet}">` +
-    `<input name="cfg_price" placeholder="₹1.35 Cr" value="${price}">` +
-    `<button type="button" class="btn ghost cfgdel" title="Remove" onclick="delCfg(this)">✕</button>`;
+    `<input name="cfg_label" placeholder="2 BHK" value="${esc(label)}">` +
+    `<input name="cfg_carpet" placeholder="685 sq ft" value="${esc(carpet)}">` +
+    `<input name="cfg_price" placeholder="₹1.35 Cr" value="${esc(price)}">` +
+    `<button type="button" class="btn ghost cfgdel" title="Remove this one" onclick="delCfg(this)">${X_ICO}</button>`;
   document.getElementById('cfgWrap').appendChild(row);
 }
 function delCfg(btn) { btn.parentElement.remove(); }
+function esc(s) {
+  return String(s || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+}
+
+// While the project name is typed, ask the server whether it is already on the desk.
+(function () {
+  const inp = document.getElementById('pname');
+  const box = document.getElementById('dupWarn');
+  if (!inp || !box) return;
+  const skip = {{ d.id if d else 0 }};
+  let timer = null;
+  function hide() { box.classList.add('hidden'); }
+  inp.addEventListener('input', () => {
+    clearTimeout(timer);
+    const name = inp.value.trim();
+    if (name.length < 3) { hide(); return; }
+    timer = setTimeout(() => {
+      fetch(`/api/duplicate?name=${encodeURIComponent(name)}&exclude=${skip}`)
+        .then(r => r.ok ? r.json() : [])
+        .then(rows => {
+          if (!rows.length) { hide(); return; }
+          box.innerHTML =
+            '<b>Is this one already on the desk?</b>' +
+            '<span>Open it and edit it instead of adding a second copy.</span>' +
+            '<ul>' + rows.map(r =>
+              `<li><a href="/property/${r.id}">${esc(r.name)}</a>` +
+              (r.locality ? `<span class="small"> · ${esc(r.locality)}</span>` : '') +
+              `<span class="chip ${r.published ? 'live' : 'draft'}">${r.published ? 'Live' : 'Draft'}</span>` +
+              `<span class="small">${r.similar}% same name</span></li>`).join('') + '</ul>';
+          box.classList.remove('hidden');
+        })
+        .catch(hide);
+    }, 400);
+  });
+})();
 </script>
-{% endif %}
 {% endblock %}

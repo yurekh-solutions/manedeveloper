@@ -1,17 +1,19 @@
 {% extends "base.html" %}
-{% block title %}Listing not found · Mane Developers{% endblock %}
+{% import "_icons.html" as icon %}
+{% block title %}This page is closed · Mane Developers{% endblock %}
 {% block content %}
 <section class="pub-head">
-  <h1>This listing is no longer open</h1>
-  <p class="pubsub">The project may have been sold out or taken down by the office.</p>
+  <h1>{{ icon.icon('alert', 26) }} This page is closed</h1>
+  <p class="pubsub">The project is sold out or was taken down by the office.</p>
 </section>
 <div class="panel">
-  <p>Still looking for a home in Mira Road, Thane or beyond? Ask us — we will send you the
-     current configurations and prices.</p>
+  <p>Still looking for a home in Mira Road, Thane or beyond? Tell us what you need and we will
+     send the current sizes and prices.</p>
   <div class="chips">
     <a class="btn btn-primary" href="https://wa.me/?text=Hi%20Mane%20Developers%2C%20I%20am%20looking%20for%20a%20property.">
-      WhatsApp us →</a>
-    <a class="btn" href="{{ url_for('login') }}">Staff sign in</a>
+      {{ icon.icon('chat', 15) }} Message us on WhatsApp</a>
+    <a class="btn" href="{{ url_for('portfolio') }}">{{ icon.icon('briefcase', 15) }} See our other projects</a>
+    <a class="btn ghost" href="{{ url_for('login') }}">{{ icon.icon('lock', 15) }} Staff sign in</a>
   </div>
 </div>
 {% endblock %}

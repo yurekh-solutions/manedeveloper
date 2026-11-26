@@ -1,17 +1,18 @@
 {% extends "base.html" %}
-{% block title %}Brand setup · Mane Developers{% endblock %}
+{% import "_icons.html" as icon %}
+{% block title %}Your business details · Mane Developers{% endblock %}
 {% block content %}
 <div class="settings">
   <section class="page-hero">
-    <h1>Brand setup</h1>
-    <p class="hero-sub">Your agency identity — it appears on every public listing page,
-       the WhatsApp share card, marketing copy and the browser tab icon.</p>
+    <h1>Your business details</h1>
+    <p class="hero-sub">The name, number and logo buyers see. This goes on every public project page,
+       the WhatsApp message, the brochure and the browser tab icon.</p>
   </section>
 
   <form method="post" enctype="multipart/form-data" class="settings-panel pw-form">
-    <label>Agency / developer name
+    <label>Your company or your name
       <input name="agency" value="{{ b.agency }}" placeholder="Mane Developers"></label>
-    <label>Tagline
+    <label>One line about what you do
       <input name="tagline" value="{{ b.tagline }}" placeholder="Premium residential & commercial projects"></label>
 
     <div class="form-grid">
@@ -21,28 +22,28 @@
         <input name="whatsapp" value="{{ b.whatsapp }}" placeholder="98XXXXXXXX"></label>
       <label class="lbl">Email
         <input name="email" value="{{ b.email }}" placeholder="you@manedevelopers.com"></label>
-      <label class="lbl">Default call-to-action
+      <label class="lbl">Button wording on the buyer's page
         <input name="cta" value="{{ b.cta }}" placeholder="Enquire now"></label>
     </div>
     <label>Office address
       <input name="address" value="{{ b.address }}" placeholder="Kanakia Road, Mira Road (E), Thane"></label>
 
     <div class="brandLogo">
-      <span class="small">Current logo</span>
+      <span class="small">Logo in use now</span>
       <img src="{{ url_for('static', filename=b.logo) }}" alt="logo">
     </div>
     <div class="dz">
       <input type="file" name="logo_file" accept="image/*">
-      <span class="dz-ico">🏷️</span>
-      <span class="dz-t">Replace logo</span>
+      <span class="dz-ico">{{ icon.icon('store', 26) }}</span>
+      <span class="dz-t">Drop a new logo here</span>
       <span class="dz-s">or click to choose · jpg / png / webp</span>
       <span class="dz-file"></span>
       <button type="button" class="dz-rm hidden">Clear selection</button>
     </div>
 
-    <button class="btn btn-primary" type="submit">Save brand details</button>
-    <p class="pw-note">Saved locally in <code>brand.json</code> (gitignored). Leave a field
-      blank to keep the built-in default.</p>
+    <button class="btn btn-primary" type="submit">{{ icon.icon('check', 15) }} Save these details</button>
+    <p class="pw-note">Saved in <code>brand.json</code> on this machine only — nothing is sent anywhere.
+      Leave a box blank to keep the name that is already there.</p>
   </form>
 </div>
 {% endblock %}

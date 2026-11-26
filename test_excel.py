@@ -58,7 +58,7 @@ def main():
     data = {"sheet": (make_xlsx(), "brokers_list.xlsx")}
     r = c.post("/import-excel", data=data, content_type="multipart/form-data")
     html = r.get_data(as_text=True)
-    assert "2 properties detected" in html, html[:400]
+    assert "2 projects found" in html, html[:400]
     import re
     payload = re.search(r'name="payload" value="([^"]+)"', html).group(1)
     import html as H
@@ -68,8 +68,8 @@ def main():
     assert "Surya Heritage (A)" in html and "Lakeview Residency" in html
     html = c.get("/?q=bhiwandi").get_data(as_text=True)
     assert "Lakeview Residency" in html
-    print("EXCEL IMPORT TESTS PASSED ✔")
-    print("  xlsx columns→fields ✔  BHK size/price→configs ✔  csv ✔  upload→preview→save ✔  rank ✔")
+    print("EXCEL IMPORT TESTS PASSED")
+    print("  xlsx columns to fields, BHK size/price to configs, csv, upload-preview-save, rank")
 
 
 if __name__ == "__main__":

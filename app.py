@@ -10,6 +10,8 @@ Keyword search ranks every listing.
 
 Run:  python app.py   →  http://127.0.0.1:5000
 """
+import difflib
+import io
 import json
 import os
 import re
@@ -18,6 +20,7 @@ import shutil
 import sqlite3
 import subprocess
 import time
+import zipfile
 from datetime import datetime, timedelta
 from functools import wraps
 
@@ -363,10 +366,24 @@ WEIGHTS = {
 
 LABELS = {
     "name": "Project", "locality": "Locality", "tags": "Tags", "developer": "Developer",
-    "configs": "Configuration", "city": "City", "rera": "RERA", "property_type": "Type",
+    "configs": "Sizes", "city": "City", "rera": "RERA", "property_type": "Type",
     "address": "Address", "connectivity": "Connectivity", "highlights": "Highlights",
     "interiors": "Interiors", "notes": "Notes",
 }
+
+# enquiry stage — plain words an agent can read without training
+ENQ_STAGES = ["New", "Called", "Meeting booked", "Interested", "Closed", "Not interested"]
+# where the buyer came from; "link" is set by the browser, the rest by the owner
+ENQ_SOURCES = {
+    "link": "Share link",
+    "qr": "QR code",
+    "whatsapp": "WhatsApp",
+    "brochure": "PDF brochure",
+    "portal": "Property portal",
+    "walkin": "Walk-in / phone",
+    "other": "Other",
+}
+ENQ_DEFAULT_SOURCE = "link"
 
 
 def get_db():
@@ -388,7 +405,15 @@ def init_db():
     db = sqlite3.connect(DB)
     db.execute("""CREATE TABLE IF NOT EXISTS enquiries (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
-        property_id INTEGER, name TEXT, phone TEXT, message TEXT, created_at TEXT)""")
+        property_id INTEGER, name TEXT, phone TEXT, message TEXT, created_at TEXT,
+        stage TEXT DEFAULT 'New', source TEXT DEFAULT 'link', follow_up TEXT DEFAULT '',
+        note TEXT DEFAULT '')""")
+    # an older enquiries table has no CRM columns yet — add what is missing
+    ecol = {r[1] for r in db.execute("PRAGMA table_info(enquiries)")}
+    for col, decl in (("stage", "TEXT DEFAULT 'New'"), ("source", "TEXT DEFAULT 'link'"),
+                      ("follow_up", "TEXT DEFAULT ''"), ("note", "TEXT DEFAULT ''")):
+        if col not in ecol:
+            db.execute(f"ALTER TABLE enquiries ADD COLUMN {col} {decl}")
     db.execute("""CREATE TABLE IF NOT EXISTS properties (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         owner_id INTEGER DEFAULT 1,
@@ -509,6 +534,36 @@ def enquiry_count(pid):
     ).fetchone()["c"]
 
 
+def _stage(value, default="New"):
+    """Keep only stages we know about — a bad value never lands in the DB."""
+    value = (value or "").strip()
+    return value if value in ENQ_STAGES else default
+
+
+def _source(value, default=ENQ_DEFAULT_SOURCE):
+    value = (value or "").strip().lower()
+    return value if value in ENQ_SOURCES else default
+
+
+def _date(value):
+    """Accept 2026-02-14 only; anything else clears the follow-up date."""
+    value = (value or "").strip()
+    return value if re.fullmatch(r"\d{4}-\d{2}-\d{2}", value) else ""
+
+
+# pasted portal / WhatsApp text is usually shot through with ✅ 📍 🏆 markers.
+# Our own pages put an icon in front of every line, so two markers on one line
+# looks untidy — this drops the leading ones and keeps the words.
+_LEAD_MARKS = re.compile(
+    r"^[\s\u2022\u2190-\u21FF\u2600-\u27BF\u2B00-\u2B5F\U0001F000-\U0001FAFF]+")
+
+
+@app.template_filter("neat")
+def neat(text):
+    """✅ Vaastu-Compliant Layouts -> Vaastu-Compliant Layouts"""
+    return _LEAD_MARKS.sub("", text or "").strip()
+
+
 def wa_text(d):
     """Client-shareable formatted card (WhatsApp-style rich text)."""
     ln = [f"*🏠 {d['name']}*  —  {d['locality']}", f"_By {d['developer']}_"]
@@ -519,21 +574,21 @@ def wa_text(d):
     if d.get("rera"):
         ln.append(f"✅ {d['rera']}")
     if d.get("configs_list"):
-        ln.append("\n🛏️ *Configuration & Pricing:*")
+        ln.append("\n🛏️ *Sizes & Prices:*")
         for c in d["configs_list"]:
             ln.append(f"• {c['label']} – {c['carpet']} – *{c['price']}*")
     if d.get("highlights"):
-        ln.append("\n🏆 *Project Highlights:*")
+        ln.append("\n🏆 *What makes it special:*")
         for h in d["highlights"].splitlines():
             if h.strip():
-                ln.append(f"✔️ {h.strip()}")
+                ln.append(f"✔️ {neat(h)}")
     if d.get("interiors"):
-        ln.append("\n✨ *Premium Interiors & Utilities:*")
+        ln.append("\n✨ *Inside the home:*")
         for h in d["interiors"].splitlines():
             if h.strip():
                 ln.append(f"🔹 {h.strip()}")
     if d.get("connectivity"):
-        ln.append(f"\n📍 *Connectivity:* {d['connectivity']}")
+        ln.append(f"\n📍 *Nearby places and travel:* {d['connectivity']}")
     if d.get("notes"):
         ln.append(f"ℹ️ {d['notes']}")
     return "\n".join(ln)
@@ -591,22 +646,27 @@ def marketing_copy(d, brand=None):
     price = _first_price(d)
     configs = d.get("configs_list") or []
     bhk = " / ".join(c["label"].strip() for c in configs if c.get("label"))
-    highs = [h.strip() for h in (d.get("highlights") or "").splitlines() if h.strip()]
+    # pasted portal text comes with its own ✅ markers — one clean line each
+    highs = [neat(h) for h in (d.get("highlights") or "").splitlines() if h.strip()]
 
     where = f" in {place}" if place else ""
     seo_title = f"{name}{where} — {ptype}" + (f" | {brand['agency']}" if brand.get("agency") else "")
-    meta = (f"{name}{where}. {bhk or ptype}" + (f", starting {price}" if price else "") +
-            (f". {highs[0]}" if highs else ".") + " Enquire for the latest price and a site visit.")
+    meta = (f"{name}{where}. {bhk or ptype}" + (f", starting {price}" if price else "") + "."
+            + (f" {highs[0]}." if highs else "")
+            + " Enquire for the latest price and a site visit.")
     meta = meta[:158]
 
     portal = [f"{name} is a {ptype.lower()} project" + (f" located in {place}" if place else "") +
               (f" by {dev}" if dev else "") + "."]
     if bhk:
-        portal.append(f"Configurations available: {bhk}" + (f", from {price}." if price else "."))
+        portal.append(f"Sizes available: {bhk}" + (f", from {price}." if price else "."))
     if highs:
-        portal.append("Project highlights: " + "; ".join(highs[:6]) + ".")
+        portal.append("What makes it special: " + "; ".join(highs[:6]) + ".")
     if d.get("connectivity"):
-        portal.append(f"Connectivity: {d['connectivity'].strip()}")
+        near = neat(d["connectivity"])
+        if near and near[-1] not in ".!":
+            near += "."
+        portal.append(f"Nearby places and travel: {near}")
     if d.get("rera"):
         portal.append(d["rera"].strip() + ".")
     portal.append(f"Contact {brand['agency']} to schedule a visit." if brand.get("agency")
@@ -960,6 +1020,41 @@ def import_excel():
     return render_template("import_excel.html", items=None, payload=None, skipped=0)
 
 
+def stale_watch(items, db):
+    """Things that are going quiet: old drafts, dead listings, missed calls.
+
+    Shown as one strip on the desk so nothing sits forgotten by accident.
+    """
+    now = datetime.now()
+    drafts, quiet = [], []
+    for d in items:
+        try:
+            age = (now - datetime.fromisoformat(d["created_at"])).days
+        except (TypeError, ValueError):
+            age = 0
+        row = {"id": d["id"], "name": d["name"], "age": age, "enq": d["enq"]}
+        if not d["published"] and age >= 7:
+            drafts.append(row)
+        elif d["published"] and age >= 14 and not d["enq"]:
+            quiet.append(row)
+    today = now.date().isoformat()
+    soon = (now - timedelta(days=3)).isoformat()
+    overdue = db.execute(
+        "SELECT e.*, p.name AS pname FROM enquiries e"
+        " LEFT JOIN properties p ON p.id=e.property_id"
+        " WHERE e.follow_up<>'' AND e.follow_up<=? AND e.stage NOT IN ('Closed','Not interested')"
+        " ORDER BY e.follow_up LIMIT 6", (today,)).fetchall()
+    waiting = db.execute(
+        "SELECT e.*, p.name AS pname FROM enquiries e"
+        " LEFT JOIN properties p ON p.id=e.property_id"
+        " WHERE e.stage='New' AND e.created_at<=?"
+        " ORDER BY e.id ASC LIMIT 6", (soon,)).fetchall()
+    drafts.sort(key=lambda x: -x["age"])
+    quiet.sort(key=lambda x: -x["age"])
+    return {"drafts": drafts[:5], "quiet": quiet[:5], "overdue": overdue,
+            "waiting": waiting, "count": len(drafts) + len(quiet) + len(overdue) + len(waiting)}
+
+
 # ------------------------------------------------------------------ routes --
 
 @app.route("/")
@@ -972,7 +1067,8 @@ def dashboard():
     for item in all_items:
         item["enq"] = enquiry_count(item["id"])
     return render_template("index.html", query=query, results=results,
-                           all=all_items, total=len(rows))
+                           all=all_items, total=len(rows),
+                           stale=stale_watch(all_items, get_db()))
 
 
 @app.route("/api/suggest")
@@ -1119,7 +1215,8 @@ def property_detail(pid):
     enqs = get_db().execute(
         "SELECT * FROM enquiries WHERE property_id=? ORDER BY id DESC", (pid,)).fetchall()
     return render_template("property.html", d=d, wa=wa_text(d), enqs=enqs,
-                           copy=marketing_copy(d), reel=_reels().get(str(pid), ""))
+                           copy=marketing_copy(d), reel=_reels().get(str(pid), ""),
+                           stages=ENQ_STAGES, sources=ENQ_SOURCES)
 
 
 @app.route("/delete/<int:pid>", methods=["POST"])
@@ -1165,7 +1262,10 @@ def public_listing(slug):
         "offers": {"@type": "Offer", "priceCurrency": "INR",
                    "availability": "https://schema.org/InStock"},
     }
-    return render_template("listing.html", d=d, seo=seo, jsonld=jsonld, copy=mc)
+    # ?src=qr / ?src=whatsapp … carried into the enquiry so the owner sees
+    # which channel actually brought the buyer in
+    src = _source(request.args.get("src"))
+    return render_template("listing.html", d=d, seo=seo, jsonld=jsonld, copy=mc, src=src)
 
 
 @app.route("/l/<slug>/enquiry", methods=["POST"])
@@ -1180,9 +1280,11 @@ def public_enquiry(slug):
         flash("Please enter your name and a valid 10-digit mobile number.")
         return redirect(url_for("public_listing", slug=slug))
     get_db().execute(
-        "INSERT INTO enquiries (property_id, name, phone, message, created_at) VALUES (?,?,?,?,?)",
+        "INSERT INTO enquiries (property_id, name, phone, message, created_at, stage, source)"
+        " VALUES (?,?,?,?,?,?,?)",
         (row["id"], name, phone, f.get("message", "").strip(),
-         datetime.now().isoformat(timespec="seconds")),
+         datetime.now().isoformat(timespec="seconds"), "New",
+         _source(f.get("source"))),
     )
     get_db().commit()
     flash("Enquiry sent — the owner will contact you shortly.")
@@ -1212,14 +1314,307 @@ def brand_settings():
     return render_template("brand.html", b=b)
 
 
+# --------------------------------------------------------------- tools -----
+# QR code + PDF brochure are made here on the machine. If the two libraries
+# are missing the rest of the desk still works — the pages just say so.
+try:
+    from brochure import build as build_brochure
+    from qrcodes import qr_png, qr_svg
+    SHARE_TOOLS = True
+except Exception:
+    SHARE_TOOLS = False
+
+
+def share_url(slug, src="qr", external=True):
+    """The public link with the channel tag already on it."""
+    return url_for("public_listing", slug=slug, src=src, _external=external)
+
+
+@app.route("/l/<slug>/qr.svg")
+def listing_qr_svg(slug):
+    row = get_db().execute(
+        "SELECT slug FROM properties WHERE slug=? AND slug<>''", (slug,)).fetchone()
+    if row is None or not SHARE_TOOLS:
+        return render_template("notfound.html"), 404
+    size = max(120, min(900, int(request.args.get("size", 260))))
+    res = Response(qr_svg(share_url(slug), size=size), mimetype="image/svg+xml")
+    res.headers["Cache-Control"] = "public, max-age=3600"
+    return res
+
+
+@app.route("/l/<slug>/qr.png")
+def listing_qr_png(slug):
+    row = get_db().execute(
+        "SELECT slug FROM properties WHERE slug=? AND slug<>''", (slug,)).fetchone()
+    if row is None or not SHARE_TOOLS:
+        return render_template("notfound.html"), 404
+    png = qr_png(share_url(slug), scale=max(3, int(request.args.get("scale", 8))))
+    if png is None:
+        return redirect(url_for("listing_qr_svg", slug=slug))
+    res = Response(png, mimetype="image/png")
+    res.headers["Cache-Control"] = "public, max-age=3600"
+    return res
+
+
+@app.route("/property/<int:pid>/brochure.pdf")
+@login_required
+def property_brochure(pid):
+    row = get_db().execute("SELECT * FROM properties WHERE id=?", (pid,)).fetchone()
+    if row is None:
+        return redirect(url_for("dashboard"))
+    if not SHARE_TOOLS:
+        flash("PDF brochure needs the qrcode and reportlab packages. "
+              "Run: pip install -r requirements.txt")
+        return redirect(url_for("property_detail", pid=pid))
+    d = flatten(row)
+    d["highlights"] = row["highlights"] or ""
+    d["interiors"] = row["interiors"] or ""
+    pdf = build_brochure(d, load_brand(), share_url(row["slug"] or ""))
+    safe = re.sub(r"[^a-z0-9]+", "-", (row["name"] or "brochure").lower()).strip("-")[:48]
+    res = Response(pdf, mimetype="application/pdf")
+    res.headers["Content-Disposition"] = f'attachment; filename="{safe or "brochure"}.pdf"'
+    return res
+
+
+# ------------------------------------------------------ public portfolio ---
+
+@app.route("/portfolio")
+def portfolio():
+    """One public page with every live project — what a buyer browses."""
+    rows = get_db().execute(
+        "SELECT * FROM properties WHERE published=1 AND slug<>'' ORDER BY id DESC"
+    ).fetchall()
+    items = [flatten(r) for r in rows]
+    brand = load_brand()
+    seo = {
+        "title": f"Our Projects — {brand['agency']}" if brand.get("agency")
+                 else "Our Projects",
+        "description": (f"See every {brand['agency']} project in one place — "
+                        f"{len(items)} live listing{'s' if len(items) != 1 else ''} "
+                        "with sizes, prices, photos and a direct enquiry line.")[:158],
+        "image": "", "url": url_for("portfolio", _external=True), "type": "website",
+    }
+    jsonld = {
+        "@context": "https://schema.org", "@type": "ItemList",
+        "name": seo["title"],
+        "itemListElement": [{"@type": "ListItem", "position": i + 1,
+                             "name": it["name"], "url": seo["url"].rstrip("/") + f"/l/{it['slug']}"}
+                            for i, it in enumerate(items[:60])],
+    }
+    return render_template("portfolio.html", items=items, seo=seo, jsonld=jsonld)
+
+
+# ------------------------------------------------------------- mini CRM ----
+
+@app.route("/enquiries")
+@login_required
+def enquiries():
+    """Every buyer enquiry in one list, with the stage and channel you set."""
+    db = get_db()
+    stage = request.args.get("stage", "").strip()
+    source = request.args.get("source", "").strip()
+    pid = request.args.get("property", "").strip()
+    q = request.args.get("q", "").strip()
+    sql = ("SELECT e.*, p.name AS pname, p.slug AS pslug, p.published AS ppub "
+           "FROM enquiries e LEFT JOIN properties p ON p.id = e.property_id WHERE 1=1")
+    args = []
+    if stage in ENQ_STAGES:
+        sql += " AND e.stage=?"
+        args.append(stage)
+    if source in ENQ_SOURCES:
+        sql += " AND e.source=?"
+        args.append(source)
+    if pid.isdigit():
+        sql += " AND e.property_id=?"
+        args.append(int(pid))
+    if q:
+        sql += " AND (e.name LIKE ? OR e.phone LIKE ? OR p.name LIKE ?)"
+        args += [f"%{q}%"] * 3
+    sql += " ORDER BY (e.stage='New') DESC, e.id DESC LIMIT 400"
+    rows = db.execute(sql, args).fetchall()
+    listings = db.execute(
+        "SELECT id, name FROM properties ORDER BY id DESC").fetchall()
+    counts = {r["stage"]: r["c"] for r in db.execute(
+        "SELECT stage, COUNT(*) c FROM enquiries GROUP BY stage")}
+    return render_template("enquiries.html", rows=rows, listings=listings,
+                           stages=ENQ_STAGES, sources=ENQ_SOURCES,
+                           stage=stage, source=source, pid=pid, q=q, counts=counts,
+                           total=db.execute("SELECT COUNT(*) c FROM enquiries").fetchone()["c"])
+
+
+@app.route("/enquiry/<int:eid>/update", methods=["POST"])
+@login_required
+def enquiry_update(eid):
+    db = get_db()
+    row = db.execute("SELECT * FROM enquiries WHERE id=?", (eid,)).fetchone()
+    if row is None:
+        return redirect(url_for("enquiries"))
+    f = request.form
+    stage = _stage(f.get("stage"), row["stage"])
+    source = _source(f.get("source"), row["source"])
+    db.execute("UPDATE enquiries SET stage=?, source=?, follow_up=?, note=? WHERE id=?",
+               (stage, source, _date(f.get("follow_up")),
+                (f.get("note") or "").strip()[:400], eid))
+    db.commit()
+    flash(f"Saved — {row['name']} is now “{stage}”.")
+    return redirect(safe_next(f.get("next")))
+
+
+# --------------------------------------------------------- bulk actions ----
+
+@app.route("/bulk", methods=["POST"])
+@login_required
+def bulk():
+    """Do one thing to several ticked listings: publish, or make the files."""
+    db = get_db()
+    ids = [int(x) for x in request.form.getlist("ids") if str(x).isdigit()]
+    action = request.form.get("do", "")
+    if not ids:
+        flash("Tick at least one listing first.")
+        return redirect(url_for("dashboard"))
+    marks = ",".join("?" * len(ids))
+    rows = db.execute(f"SELECT * FROM properties WHERE id IN ({marks})", ids).fetchall()
+    brand = load_brand()
+
+    if action in ("publish", "unpublish"):
+        flag = 1 if action == "publish" else 0
+        for r in rows:
+            slug = r["slug"] or make_slug((r["name"] or "listing").strip() or "listing")
+            db.execute("UPDATE properties SET published=?, slug=? WHERE id=?",
+                       (flag, slug, r["id"]))
+        db.commit()
+        flash(f"{len(rows)} listing{'s' if len(rows) != 1 else ''} "
+              + ("are now live." if flag else "are now drafts."))
+        return redirect(url_for("dashboard"))
+
+    if action == "reels":
+        made, skipped = 0, []
+        for r in rows[:8]:
+            d = flatten(r)
+            res = build_reel(d, brand, f"reel-{r['id']}-{secrets.token_hex(3)}.mp4")
+            if res.get("error"):
+                skipped.append(f"{r['name']}: {res['error']}")
+            else:
+                made += 1
+        extra = "" if len(rows) <= 8 else f" ({len(rows) - 8} left for the next run)"
+        flash(f"{made} reel{'s' if made != 1 else ''} ready{extra}."
+              + (" " + skipped[0] if skipped else "")
+              + " Open each listing to download it.")
+        return redirect(url_for("dashboard"))
+
+    if action == "brochures":
+        if not SHARE_TOOLS:
+            flash("PDF brochures need the qrcode and reportlab packages. "
+                  "Run: pip install -r requirements.txt")
+            return redirect(url_for("dashboard"))
+        buf = io.BytesIO()
+        used = set()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+            for r in rows:
+                d = flatten(r)
+                d["highlights"] = r["highlights"] or ""
+                d["interiors"] = r["interiors"] or ""
+                safe = re.sub(r"[^a-z0-9]+", "-",
+                              (r["name"] or "brochure").lower()).strip("-")[:48] or "brochure"
+                while safe in used:
+                    safe += "-x"
+                used.add(safe)
+                z.writestr(f"{safe}.pdf",
+                           build_brochure(d, brand, share_url(r["slug"] or "")))
+        res = Response(buf.getvalue(), mimetype="application/zip")
+        res.headers["Content-Disposition"] = 'attachment; filename="brochures.zip"'
+        return res
+
+    flash("Choose what to do with the ticked listings.")
+    return redirect(url_for("dashboard"))
+
+
+# ------------------------------------------------------ duplicate guard ----
+
+def _norm_name(s):
+    return re.sub(r"[^a-z0-9 ]+", " ", (s or "").lower()).replace("  ", " ").strip()
+
+
+@app.route("/api/duplicate")
+@login_required
+def api_duplicate():
+    """Has this project already been added? Called while the name is typed."""
+    name = _norm_name(request.args.get("name", ""))
+    skip = (request.args.get("exclude", "") or "").strip()
+    if len(name) < 3:
+        return jsonify([])
+    out = []
+    for row in owner_rows():
+        d = flatten(row)
+        if skip.isdigit() and d["id"] == int(skip):
+            continue
+        other = _norm_name(d["name"])
+        ratio = difflib.SequenceMatcher(None, name, other).ratio()
+        here = _norm_name(d.get("locality", ""))
+        same_place = bool(here) and (here in name or name in here)
+        if ratio >= 0.62 or (ratio >= 0.45 and same_place):
+            out.append({"id": d["id"], "name": d["name"], "locality": d["locality"],
+                        "published": bool(d["published"]), "similar": round(ratio * 100)})
+    out.sort(key=lambda x: -x["similar"])
+    return jsonify(out[:4])
+
+
+# ------------------------------------------------------------ analytics ----
+
+@app.route("/analytics")
+@login_required
+def analytics():
+    """Where enquiries come from and whether the listings are pulling their weight."""
+    db = get_db()
+    raw = (request.args.get("days", "30") or "30").strip()
+    days = max(7, min(120, int(raw) if raw.isdigit() else 30))
+    enqs = db.execute("SELECT * FROM enquiries").fetchall()
+    props = [flatten(r) for r in owner_rows()]
+    for p in props:
+        p["enq"] = 0
+    by_id = {p["id"]: p for p in props}
+    today = datetime.now().date()
+
+    trend = {((today - timedelta(days=i)).isoformat()): 0 for i in range(days - 1, -1, -1)}
+    by_source = {k: 0 for k in ENQ_SOURCES}
+    by_stage = {s: 0 for s in ENQ_STAGES}
+    for e in enqs:
+        day = (e["created_at"] or "")[:10]
+        if day in trend:
+            trend[day] += 1
+        by_source[_source(e["source"])] += 1
+        by_stage[_stage(e["stage"])] += 1
+        p = by_id.get(e["property_id"])
+        if p:
+            p["enq"] += 1
+    top = sorted(props, key=lambda x: (-x["enq"], x["name"].lower()))[:8]
+    week = sum(1 for e in enqs if (e["created_at"] or "")[:10] >= (today - timedelta(days=6)).isoformat())
+    prev_week = sum(1 for e in enqs
+                    if (today - timedelta(days=13)).isoformat() <= (e["created_at"] or "")[:10]
+                    < (today - timedelta(days=6)).isoformat())
+    live = [p for p in props if p["published"]]
+    src_rows = [(k, ENQ_SOURCES[k], v) for k, v in
+                sorted(by_source.items(), key=lambda x: -x[1])]
+    stage_rows = [(s, by_stage[s]) for s in ENQ_STAGES]
+    return render_template(
+        "analytics.html", days=days, total=len(enqs), week=week, prev_week=prev_week,
+        trend=list(trend.items()), peak=max(trend.values()) if trend else 1,
+        by_source=src_rows, src_max=max([r[2] for r in src_rows] or [0]),
+        by_stage=stage_rows, stage_max=max([r[1] for r in stage_rows] or [0]),
+        top=top, live=len(live), drafts=len(props) - len(live),
+        photos=sum(1 for p in props for m in p["media_list"] if m.get("kind") == "photo"),
+        quiet=[p for p in live if not p["enq"]])
+
+
 # --------------------------------------------------------------- SEO -------
 
 @app.route("/robots.txt")
 def robots():
     base = request.url_root.rstrip("/")
-    body = ("User-agent: *\nAllow: /l/\n"
+    body = ("User-agent: *\nAllow: /l/\nAllow: /portfolio\n"
             "Disallow: /property\nDisallow: /new\nDisallow: /edit\n"
             "Disallow: /import-excel\nDisallow: /team\nDisallow: /password\n"
+            "Disallow: /enquiries\nDisallow: /analytics\nDisallow: /bulk\n"
             "Disallow: /brand\nDisallow: /login\n" f"Sitemap: {base}/sitemap.xml\n")
     return Response(body, mimetype="text/plain")
 
@@ -1236,7 +1631,8 @@ def sitemap():
     base = request.url_root.rstrip("/")
     rows = get_db().execute(
         "SELECT slug FROM properties WHERE published=1 AND slug<>''").fetchall()
-    urls = "".join(f"<url><loc>{base}/l/{r['slug']}</loc></url>" for r in rows)
+    urls = f"<url><loc>{base}/portfolio</loc><changefreq>weekly</changefreq></url>"
+    urls += "".join(f"<url><loc>{base}/l/{r['slug']}</loc></url>" for r in rows)
     xml = ('<?xml version="1.0" encoding="UTF-8"?>'
            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
            + urls + "</urlset>")

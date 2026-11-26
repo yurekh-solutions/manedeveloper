@@ -33,7 +33,7 @@ print("1. starter password + wrong password rejected OK")
 
 # 2. /password page renders and refuses a wrong current password
 html = c.get("/password").get_data(as_text=True)
-assert "Admin password" in html and "Current password" in html
+assert "Your password" in html and "Password you use today" in html
 c.post("/password", data={"current": "nope", "new": "BrandNew#2026", "confirm": "BrandNew#2026"})
 assert not os.path.exists(A.PASSWORD_FILE), "hash written without verifying current password!"
 print("2. /password refuses a wrong current password OK")
@@ -144,7 +144,7 @@ assert c.get("/team").status_code == 200
 A.remember_pending("broker.one@gmail.com")                     # a rejected sign-in
 assert A.pending_google_emails() == ["broker.one@gmail.com"]
 html = c.get("/team").get_data(as_text=True)
-assert "broker.one@gmail.com" in html and "Allow" in html
+assert "broker.one@gmail.com" in html and "Let them in" in html
 
 r = c.post("/team", data={"action": "approve", "email": "broker.one@gmail.com"},
            follow_redirects=True).get_data(as_text=True)
@@ -171,7 +171,7 @@ assert A.allowed_google_emails() == {"broker.one@gmail.com"}
 assert not A.google_allowed("random.anyone@gmail.com", "")     # closed by default
 os.environ["ALLOW_ANY_GOOGLE"] = "1"
 assert A.google_allowed("random.anyone@gmail.com", "")
-assert "Open access is switched on" in c.get("/team").get_data(as_text=True)
+assert "Anyone with a Google account can get in" in c.get("/team").get_data(as_text=True)
 os.environ.pop("ALLOW_ANY_GOOGLE", None)
 assert not A.google_allowed("random.anyone@gmail.com", "")
 

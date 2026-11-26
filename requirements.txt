@@ -5,3 +5,7 @@ requests>=2.31
 gunicorn>=21.0
 # social reel generator (optional): needs an ffmpeg binary
 imageio-ffmpeg>=0.5
+# share QR code + printable PDF brochure (both made on this machine)
+qrcode>=7.4
+pillow>=10.0
+reportlab>=4.0
