@@ -1,0 +1,16 @@
+[Unit]
+Description=Mane Developers property desk (gunicorn)
+After=network.target
+
+[Service]
+Type=exec
+User=www-data
+Group=www-data
+WorkingDirectory=/opt/mane
+# the app reads /opt/mane/.env itself via load_dotenv(); no EnvironmentFile needed
+ExecStart=/opt/mane/venv/bin/gunicorn --bind 127.0.0.1:8000 --workers 3 --timeout 120 app:app
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

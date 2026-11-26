@@ -1,5 +1,0 @@
-Add /health endpoint + GitHub Actions keep-alive
-
-- /health returns cheap 200 "ok" (no auth/DB) for liveness pings.
-- .github/workflows/keepalive.yml hits it every 15 min so the Render
-  free-tier instance stays warm between visits.
