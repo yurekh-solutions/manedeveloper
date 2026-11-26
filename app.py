@@ -262,6 +262,10 @@ def auth_google():
     if not google_client_id():
         return redirect(url_for("login", error="Google sign-in is not set up yet."))
     credential = request.form.get("credential", "")
+    if not credential:
+        return redirect(url_for("login", error=(
+            "Google returned no credential \u2014 the site origin may not be "
+            "authorized yet (or the browser blocked the popup).")))
     email, host_domain = "", ""
     try:
         from google.oauth2 import id_token
@@ -269,8 +273,10 @@ def auth_google():
         info = id_token.verify_oauth2_token(credential, grequests.Request(), google_client_id())
         email = (info.get("email") or "").lower()
         host_domain = (info.get("hd") or "").lower()
-    except Exception:
-        return redirect(url_for("login", error="Google sign-in failed. Try again."))
+    except Exception as e:
+        app.logger.exception("Google token verification failed")
+        return redirect(url_for("login", error=(
+            f"Google sign-in failed. Try again. ({type(e).__name__})")))
     ok = google_allowed(email, host_domain)
     if not ok:
         # remember the address so the owner can approve it in one click on /team
