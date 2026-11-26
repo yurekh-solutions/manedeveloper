@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}Excel Import · Mane Developers{% endblock %}
+{% block content %}
+<div class="formpage">
+  <a class="back" href="{{ url_for('dashboard') }}">← My Properties</a>
+
+  <section class="page-hero">
+    <h1>Import from Excel / CSV</h1>
+    <p class="hero-sub">Upload the property sheet you already maintain. Columns like
+       <b>Project, Builder, Location, 1 BHK Size, 1 BHK Price, RERA</b> are detected
+       automatically — even a sheet with one big Description column works.</p>
+  </section>
+
+  <div class="form-section">
+    <h2>📄 Your sheet</h2>
+    <p class="hint">Nothing is saved until you review the preview below.</p>
+    <form method="post" enctype="multipart/form-data" class="uploadrow">
+      <div class="dz">
+        <input type="file" name="sheet" accept=".xlsx,.xlsm,.csv,.txt" required>
+        <span class="dz-ico">📊</span>
+        <span class="dz-t">Drop the file here</span>
+        <span class="dz-s">or click to choose · .xlsx, .xlsm, .csv</span>
+        <span class="dz-file"></span>
+        <button type="button" class="dz-rm hidden">Clear selection</button>
+      </div>
+      <button class="btn btn-primary" type="submit">Scan file →</button>
+    </form>
+  </div>
+
+  {% if items %}
+  <div class="form-section">
+    <h2>{{ items|length }} propert{{ 'y' if items|length == 1 else 'ies' }} detected
+        {% if skipped %}<span class="count">{{ skipped }} row{{ '' if skipped == 1 else 's' }} skipped</span>{% endif %}</h2>
+    <div class="tableScroll">
+      <table class="ptable xtable">
+        <tr>
+          <th>#</th><th>Project</th><th>Builder</th><th>Locality</th>
+          <th>Configs</th><th>RERA</th><th>Keywords</th>
+        </tr>
+        {% for d in items %}
+        <tr>
+          <td>{{ loop.index }}</td>
+          <td><b>{{ d.name }}</b></td>
+          <td>{{ d.developer }}</td>
+          <td>{{ d.locality }}</td>
+          <td>{% for c in d.configs %}{{ c.label }}{% if c.price %} · {{ c.price }}{% endif %}{{ ', ' if not loop.last }}{% endfor %}</td>
+          <td>{{ d.rera }}</td>
+          <td class="kw">{{ d.tags }}</td>
+        </tr>
+        {% endfor %}
+      </table>
+    </div>
+    <p class="hint">Every property is saved as a draft — open it to add photos, fix
+       details and publish.</p>
+    <form method="post">
+      <input type="hidden" name="payload" value="{{ payload }}">
+      <input type="hidden" name="confirm" value="1">
+      <button class="btn btn-primary" type="submit">Add all to My Properties</button>
+    </form>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block title %}Team access · Mane Developers{% endblock %}
+{% block content %}
+<div class="settings">
+<section class="page-hero">
+  <h1>Team access</h1>
+  <p class="hero-sub">Who may open this desk with <strong>Sign in with Google</strong>. The owner
+    (<code>{{ owner }}</code>) is always allowed.</p>
+</section>
+
+{% if open_access %}
+<div class="team-warn">
+  <strong>Open access is switched on</strong> — <em>any</em> Google account can sign in and see every
+  listing, photo and buyer enquiry. Set <code>ALLOW_ANY_GOOGLE=0</code> in <code>.env</code> to turn this off.
+</div>
+{% endif %}
+
+<section class="settings-panel">
+  <h2>Allowed accounts</h2>
+  {% if members %}
+  <ul>
+    {% for m in members %}
+    <li class="teamRow">
+      <span>{{ m }}</span>
+      <form method="post">
+        <input type="hidden" name="action" value="remove">
+        <input type="hidden" name="email" value="{{ m }}">
+        <button class="btn btn-danger" type="submit">Remove</button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="muted">No team members yet. Anyone listed here can sign in with their own Gmail —
+    no password to share.</p>
+  {% endif %}
+
+  <form method="post" class="teamAdd">
+    <input type="hidden" name="action" value="add">
+    <input type="email" name="email" required placeholder="broker@gmail.com">
+    <button class="btn btn-primary" type="submit">Add access</button>
+  </form>
+</section>
+
+{% if pending %}
+<section class="settings-panel">
+  <h2>Tried to sign in <span class="count">{{ pending|length }}</span></h2>
+  <p class="muted">These Google accounts exist and verified fine — they were just not on the list.
+    Approve the ones you know.</p>
+  <ul>
+    {% for p in pending %}
+    <li class="teamRow">
+      <span>{{ p }}</span>
+      <form method="post">
+        <input type="hidden" name="action" value="approve">
+        <input type="hidden" name="email" value="{{ p }}">
+        <button class="btn btn-primary" type="submit">Allow</button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+<p class="team-note">Adding someone here only lets them reach your own desk — they still have to
+  pick the right Google account, and Google itself blocks anyone you have not listed as a
+  <em>test user</em> in the Cloud Console while the app is in Testing mode.</p>
+</div>
+{% endblock %}

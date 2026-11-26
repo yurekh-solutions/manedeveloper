@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="page-hero">
+  <div class="hero-top">
+    <div>
+      <h1>My Properties</h1>
+      <p class="hero-sub">Every listing you add becomes searchable. Type a keyword — “1 bhk”,
+         “mira road”, “vaastu”, a RERA number — and matching listings rank by relevance.</p>
+    </div>
+    <div class="hero-actions">
+      <a class="btn btn-primary" href="{{ url_for('new_listing') }}">+ New Listing</a>
+      <a class="btn" href="{{ url_for('import_excel') }}">Excel Import</a>
+    </div>
+  </div>
+
+  <div class="searchwrap">
+    <form method="get" action="{{ url_for('dashboard') }}">
+      <input id="q" name="q" type="text" autocomplete="off"
+             placeholder="Search — 1 BHK, Kanakia Road, elevator, 51700051908…"
+             value="{{ query }}">
+      <button class="btn btn-primary" type="submit">Search</button>
+    </form>
+    <div id="suggest" class="suggest hidden"></div>
+  </div>
+</section>
+
+<div class="stats">
+  <div class="stat"><b>{{ total }}</b><span>Listings</span></div>
+  <div class="stat"><b>{{ all | selectattr('published') | list | length }}</b><span>Live</span></div>
+  <div class="stat"><b>{{ all | rejectattr('published') | list | length }}</b><span>Drafts</span></div>
+  <div class="stat"><b>{{ all | sum(attribute='enq') }}</b><span>Enquiries</span></div>
+</div>
+
+{% if query %}
+<section class="results">
+  <h2>Ranked results for “{{ query }}” <span class="count">{{ results|length }}</span></h2>
+  {% if results %}
+  <div class="grid">
+    {% for d in results %}
+    <a class="card" href="{{ url_for('property_detail', pid=d.id) }}">
+      <div class="card-cover">
+        {% if d.cover %}<img src="{{ url_for('static', filename=d.cover) }}" alt="{{ d.name }}" loading="lazy">
+        {% else %}<span class="cover-ph" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6M9 10h.01M15 10h.01"/></svg></span>{% endif %}
+        <span class="chip {{ 'live' if d.published else 'draft' }}">{{ 'Live' if d.published else 'Draft' }}</span>
+      </div>
+      <div class="card-body">
+        <div class="card-top">
+          <h3>{{ d.name }}</h3>
+          <span class="score" title="Keyword match score">{{ d.score }}</span>
+        </div>
+        <p class="sub">{{ d.developer }} · {{ d.locality }}</p>
+        <div class="chips">
+          {% for c in d.configs_list %}<span class="chip">{{ c.label }} · {{ c.price }}</span>{% endfor %}
+        </div>
+        <p class="matched">Matched on: {{ d.matched|join(', ') }}</p>
+      </div>
+    </a>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="empty">No listing matches this keyword. Try another word or add the project.</p>
+  {% endif %}
+</section>
+{% else %}
+<section class="results">
+  <h2>All listings <span class="count">{{ total }}</span></h2>
+  {% if all %}
+  <div class="grid">
+    {% for d in all %}
+    <a class="card" href="{{ url_for('property_detail', pid=d.id) }}">
+      <div class="card-cover">
+        {% if d.cover %}<img src="{{ url_for('static', filename=d.cover) }}" alt="{{ d.name }}" loading="lazy">
+        {% else %}<span class="cover-ph" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6M9 10h.01M15 10h.01"/></svg></span>{% endif %}
+        <span class="chip {{ 'live' if d.published else 'draft' }}">{{ 'Live' if d.published else 'Draft' }}</span>
+      </div>
+      <div class="card-body">
+        <div class="card-top"><h3>{{ d.name }}</h3></div>
+        <p class="sub">{{ d.developer }} · {{ d.locality }}</p>
+        <div class="chips">
+          {% for c in d.configs_list %}<span class="chip">{{ c.label }} · {{ c.price }}</span>{% endfor %}
+        </div>
+        <p class="matched">📥 {{ d.enq }} enquir{{ 'y' if d.enq == 1 else 'ies' }}
+           {% if not d.published %}· not public yet{% endif %}</p>
+      </div>
+    </a>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="empty">Nothing here yet. Add your first project or import the sheet you already maintain.</p>
+  {% endif %}
+</section>
+{% endif %}
+
+<script>
+const qInput = document.getElementById('q');
+const box = document.getElementById('suggest');
+let timer = null;
+qInput.addEventListener('input', () => {
+  clearTimeout(timer);
+  const q = qInput.value.trim();
+  if (q.length < 2) { box.classList.add('hidden'); return; }
+  timer = setTimeout(async () => {
+    const r = await fetch('/api/suggest?q=' + encodeURIComponent(q));
+    const items = await r.json();
+    if (!items.length) { box.classList.add('hidden'); return; }
+    box.innerHTML = items.map(w =>
+      `<button type="button" onmousedown="pick(this)" data-w="${w.replace(/"/g,'&quot;')}">${w}</button>`
+    ).join('');
+    box.classList.remove('hidden');
+  }, 180);
+});
+qInput.addEventListener('blur', () => setTimeout(() => box.classList.add('hidden'), 150));
+function pick(el) { qInput.value = el.dataset.w; qInput.form.submit(); }
+</script>
+{% endblock %}

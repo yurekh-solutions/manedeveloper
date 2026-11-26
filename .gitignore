@@ -1,0 +1,24 @@
+# local secrets — never commit
+.secret_key
+.admin_password
+.env
+google_client_id.txt
+
+# personal config (real email addresses)
+admin_email.txt
+allowed_emails.txt
+pending_logins.txt
+brand.json
+reels.json
+
+# data + uploads + test artefacts
+properties.db
+properties.db.bak
+*.bak
+test_*.db
+test.env
+test_*.txt
+test_admin_password
+static/uploads/
+__pycache__/
+*.pyc

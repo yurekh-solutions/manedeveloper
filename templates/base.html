@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#013052">
+<title>{% block title %}{{ seo.title }}{% endblock %}</title>
+<link rel="icon" type="image/png" sizes="130x130" href="{{ url_for('static', filename='favicon.png') }}">
+<link rel="apple-touch-icon" href="{{ url_for('static', filename='favicon.png') }}">
+<meta name="description" content="{% block meta_description %}{{ seo.description }}{% endblock %}">
+<meta property="og:type" content="{{ seo.type }}">
+<meta property="og:site_name" content="{{ site_name }}">
+<meta property="og:title" content="{% block og_title %}{{ seo.title }}{% endblock %}">
+<meta property="og:description" content="{{ seo.description }}">
+{% if seo.image %}<meta property="og:image" content="{{ seo.image }}">{% endif %}
+{% if seo.url %}<meta property="og:url" content="{{ seo.url }}">
+<link rel="canonical" href="{{ seo.url }}">{% endif %}
+<meta name="twitter:card" content="{% if seo.image %}summary_large_image{% else %}summary{% endif %}">
+<meta name="twitter:title" content="{{ seo.title }}">
+<meta name="twitter:description" content="{{ seo.description }}">
+{% if seo.image %}<meta name="twitter:image" content="{{ seo.image }}">{% endif %}
+{% block head_extra %}{% endblock %}
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Cardo:ital@0;1&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+{% set is_public = request.endpoint in ('public_listing', 'public_enquiry') %}
+<body class="{{ 'public-body' if is_public else '' }}">
+<header class="topbar">
+  <a class="brand" href="{{ url_for('public_listing', slug=d.slug) if (is_public and d and d.slug) else url_for('dashboard') }}">
+    <img class="brand-logo" src="{{ url_for('static', filename=brand.logo) }}" alt="{{ brand.agency }}">
+  </a>
+  {% if is_public %}
+  <nav><a class="btn btn-primary" href="#enquire">Enquire now</a></nav>
+  {% else %}
+  <nav>
+    <a href="{{ url_for('dashboard') }}">My Properties</a>
+    <a href="{{ url_for('import_excel') }}">Excel Import</a>
+    <a class="btn btn-primary" href="{{ url_for('new_listing') }}">+ New Listing</a>
+    <span class="nav-user" title="{{ session.owner.email }}">{{ session.owner.email }}</span>
+    <a href="{{ url_for('brand_settings') }}">Brand</a>
+    <a href="{{ url_for('team') }}">Team</a>
+    <a href="{{ url_for('change_password') }}">Password</a>
+    <a href="{{ url_for('logout') }}">Log out</a>
+  </nav>
+  {% endif %}
+</header>
+<main>
+  {% with msgs = get_flashed_messages() %}
+    {% for m in msgs %}<div class="flash">{{ m }}</div>{% endfor %}
+  {% endwith %}
+  {% block content %}{% endblock %}
+</main>
+{% if is_public %}
+<footer class="pub-footer">
+  <img class="brand-logo" src="{{ url_for('static', filename='logo.png') }}" alt="Mane Developers">
+  <p>Premium residential &amp; commercial projects by Mane Developers.</p>
+</footer>
+{% else %}
+<footer>Mane Developers · Local property desk · runs on your machine</footer>
+{% endif %}
+<script src="{{ url_for('static', filename='upload.js') }}"></script>
+</body>
+</html>

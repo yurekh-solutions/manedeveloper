@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Listing not found · Mane Developers{% endblock %}
+{% block content %}
+<section class="pub-head">
+  <h1>This listing is no longer open</h1>
+  <p class="pubsub">The project may have been sold out or taken down by the office.</p>
+</section>
+<div class="panel">
+  <p>Still looking for a home in Mira Road, Thane or beyond? Ask us — we will send you the
+     current configurations and prices.</p>
+  <div class="chips">
+    <a class="btn btn-primary" href="https://wa.me/?text=Hi%20Mane%20Developers%2C%20I%20am%20looking%20for%20a%20property.">
+      WhatsApp us →</a>
+    <a class="btn" href="{{ url_for('login') }}">Staff sign in</a>
+  </div>
+</div>
+{% endblock %}

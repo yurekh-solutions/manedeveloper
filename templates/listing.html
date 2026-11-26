@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% block title %}{{ seo.title }}{% endblock %}
+{% block head_extra %}
+<script type="application/ld+json">{{ jsonld|tojson }}</script>
+{% endblock %}
+{% block content %}
+<div class="pub">
+  <div class="pub-head">
+    <h1>{{ d.name }}</h1>
+    <p class="pubsub">{% if d.property_type %}{{ d.property_type }} · {% endif %}
+       {% if d.developer %}by {{ d.developer }}{% endif %}</p>
+    {% if d.locality or d.address %}<p class="publoc">📍 {{ d.address or d.locality }}</p>{% endif %}
+    {% if d.rera %}<p class="rera">✅ {{ d.rera }}</p>{% endif %}
+    {% if d.configs_list %}
+    <div class="hero-links">
+      {% for c in d.configs_list %}<span class="chip">{{ c.label }} · {{ c.price }}</span>{% endfor %}
+    </div>
+    {% endif %}
+  </div>
+
+  {% if d.media_list %}
+  <div class="gallery big">
+    {% for m in d.media_list %}
+      {% if m.kind == 'photo' %}
+        <a class="gal" href="{{ url_for('static', filename=m.path) }}" target="_blank" rel="noopener">
+          <img src="{{ url_for('static', filename=m.path) }}" alt="{{ d.name }}" loading="lazy"></a>
+      {% elif m.url %}
+        <iframe src="{{ m.url }}" allowfullscreen></iframe>
+      {% else %}
+        <video src="{{ url_for('static', filename=m.path) }}" controls></video>
+      {% endif %}
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  <div class="panel-grid">
+    <div class="panel">
+      {% if d.configs_list %}
+      <h2>🛏️ Configuration & Pricing</h2>
+      <table class="cfg">
+        <tr><th>Config</th><th>Carpet</th><th>Price</th></tr>
+        {% for c in d.configs_list %}
+        <tr><td>{{ c.label }}</td><td>{{ c.carpet }}</td><td class="price">{{ c.price }}</td></tr>
+        {% endfor %}
+      </table>
+      {% endif %}
+
+      {% if d.highlights %}
+      <h2>🏆 Project Highlights</h2>
+      <ul>{% for h in d.highlights.splitlines() if h.strip() %}<li>✔️ {{ h.strip() }}</li>{% endfor %}</ul>
+      {% endif %}
+
+      {% if d.interiors %}
+      <h2>✨ Premium Interiors & Utilities</h2>
+      <ul>{% for h in d.interiors.splitlines() if h.strip() %}<li>🔹 {{ h.strip() }}</li>{% endfor %}</ul>
+      {% endif %}
+
+      {% if d.connectivity %}<h2>📍 Connectivity</h2><p>{{ d.connectivity }}</p>{% endif %}
+      {% if d.notes %}<p class="notes">ℹ️ {{ d.notes }}</p>{% endif %}
+    </div>
+
+    <aside class="panel enqbox" id="enquire">
+      <h2>{{ copy.cta }}</h2>
+      <p class="hint">Leave your details and the {{ brand.agency }} team will call you back.</p>
+      <form method="post" action="{{ url_for('public_enquiry', slug=d.slug) }}" class="pform">
+        <label>Your name *<input name="name" required placeholder="Full name"></label>
+        <label>Mobile number *<input name="phone" required inputmode="numeric" maxlength="14" placeholder="98XXXXXXXX"></label>
+        <label>Message<textarea name="message" rows="3" placeholder="e.g. Interested in 2 BHK, site visit this weekend?"></textarea></label>
+        <button class="btn btn-primary" type="submit">Send enquiry</button>
+      </form>
+      {% if brand.whatsapp or brand.phone %}
+      <div class="pubContact">
+        {% if brand.whatsapp %}
+        <a class="btn btn-wa" target="_blank" rel="noopener"
+           href="https://wa.me/{{ brand.whatsapp|replace(' ','')|replace('+','') }}?text=Hi%20{{ brand.agency|replace(' ','%20') }},%20I'm%20interested%20in%20{{ d.name|replace(' ','%20') }}">WhatsApp us</a>
+        {% endif %}
+        {% if brand.phone %}<a class="btn" href="tel:{{ brand.phone }}">Call {{ brand.phone }}</a>{% endif %}
+      </div>
+      {% endif %}
+      {% if brand.address %}<p class="pubOffice">{{ brand.agency }} · {{ brand.address }}</p>{% endif %}
+    </aside>
+  </div>
+
+  <footer class="pub-footer">
+    <img class="brand-logo" src="{{ url_for('static', filename=brand.logo) }}" alt="{{ brand.agency }}">
+    <p>{{ brand.tagline }}</p>
+    {% if brand.phone or brand.email %}
+    <p class="pubFootContact">{% if brand.phone %}<a href="tel:{{ brand.phone }}">{{ brand.phone }}</a>{% endif %}
+      {% if brand.email %} · <a href="mailto:{{ brand.email }}">{{ brand.email }}</a>{% endif %}</p>
+    {% endif %}
+  </footer>
+</div>
+{% endblock %}

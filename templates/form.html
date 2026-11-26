@@ -1,0 +1,284 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Edit · ' + d.name if d else 'New Listing · Mane Developers' }}{% endblock %}
+{% block content %}
+{% set p = d or {} %}
+{% set cfgs = p.get('configs_list', []) %}
+{% set existing = p.get('media_list', []) %}
+<div class="formpage">
+  <a class="back" href="{{ url_for('dashboard') }}">← My Properties</a>
+
+  <section class="page-hero">
+    <div class="hero-top">
+      <div>
+        <h1>{{ 'Edit ' + d.name if d else 'New listing' }}</h1>
+        <p class="hero-sub">
+          {% if d %}Change anything and save — the public page updates instantly.{% else %}
+          Answer a few quick questions or paste the property text; the reader fills the fields. Add photos, then publish.{% endif %}
+        </p>
+      </div>
+      <div class="hero-actions">
+        {% if d and d.published %}
+        <a class="btn" href="{{ url_for('public_listing', slug=d.slug) }}" target="_blank">View public page ↗</a>
+        {% elif d %}
+        <span class="chip draft">Draft — not visible to buyers</span>
+        {% endif %}
+      </div>
+    </div>
+  </section>
+
+  {% if not d %}
+  <div class="wizard" id="wizard">
+    <div class="wz-head">
+      <h2>🧭 Guided intake</h2>
+      <button type="button" class="wz-skip" onclick="skipWizard()">Skip — fill manually</button>
+    </div>
+    <div class="wz-step" data-step="0">
+      <label>Project name<input id="wz_name" placeholder="e.g. Surya Heritage"></label>
+    </div>
+    <div class="wz-step hidden" data-step="1">
+      <label>Locality<input id="wz_locality" placeholder="e.g. Mira Road East"></label>
+      <label>City<input id="wz_city" placeholder="e.g. Mumbai"></label>
+    </div>
+    <div class="wz-step hidden" data-step="2">
+      <label>Developer / builder<input id="wz_developer" placeholder="e.g. Shree Group"></label>
+      <label>Property type
+        <select id="wz_type"><option>Residential</option><option>Commercial</option>
+          <option>Office space</option><option>Plot</option><option>Mixed use</option></select></label>
+    </div>
+    <div class="wz-step hidden" data-step="3">
+      <label>Configurations &amp; pricing <span class="small">one per line — 2 BHK – 685 sq ft – ₹1.35 Cr</span></label>
+      <textarea id="wz_configs" rows="4" placeholder="2 BHK – 685 sq ft – ₹1.35 Cr&#10;3 BHK – 965 sq ft – ₹1.82 Cr"></textarea>
+    </div>
+    <div class="wz-step hidden" data-step="4">
+      <label>Top highlights <span class="small">one per line</span></label>
+      <textarea id="wz_highlights" rows="4" placeholder="42% open greenery&#10;Clubhouse + pool"></textarea>
+    </div>
+    <div class="wz-step hidden" data-step="5">
+      <label>RERA number<input id="wz_rera" placeholder="P52100009045"></label>
+      <label>Address<input id="wz_address" placeholder="Survey no, road, pincode"></label>
+    </div>
+    <div class="wz-foot">
+      <button type="button" class="btn" id="wzBack" onclick="wzMove(-1)">← Back</button>
+      <span class="wz-dots" id="wzDots"></span>
+      <button type="button" class="btn btn-primary" id="wzNext" onclick="wzMove(1)">Next →</button>
+    </div>
+  </div>
+
+  <div class="pastebox">
+    <h2>📋 Or paste the description</h2>
+    <p class="hint">WhatsApp / portal text with 🛏️ configurations, 🏆 highlights etc. — we map it to the fields.</p>
+    <textarea id="paste" rows="7" placeholder="Paste the full property description here…"></textarea>
+    <div class="paste-actions">
+      <button type="button" class="btn btn-primary" onclick="autofill()">Fill the form</button>
+      <span id="fillmsg" class="small"></span>
+    </div>
+  </div>
+  {% endif %}
+
+  <form method="post" enctype="multipart/form-data"
+        action="{{ url_for('edit_listing', pid=d.id) if d else url_for('new_listing') }}">
+
+    <div class="form-section">
+      <h2>Project basics</h2>
+      <div class="form-grid">
+        <label class="lbl">Project name *<input name="name" value="{{ p.get('name','') }}" required></label>
+        <label class="lbl">Developer / builder<input name="developer" value="{{ p.get('developer','') }}"></label>
+        <label class="lbl">Property type
+          <select name="property_type">
+            {% for t in ['Residential', 'Commercial', 'Office space', 'Plot', 'Mixed use'] %}
+            <option {% if p.get('property_type') == t %}selected{% endif %}>{{ t }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label class="lbl">Locality<input name="locality" value="{{ p.get('locality','') }}"></label>
+        <label class="lbl">City<input name="city" value="{{ p.get('city','') }}"></label>
+        <label class="lbl">RERA number<input name="rera" value="{{ p.get('rera','') }}" placeholder="e.g. P52100009045"></label>
+        <label class="lbl full">Address<input name="address" value="{{ p.get('address','') }}" placeholder="Survey no, road, pincode"></label>
+      </div>
+    </div>
+
+    <div class="form-section">
+      <h2>Configurations &amp; pricing</h2>
+      <div class="cfghead"><span>Config</span><span>Carpet area</span><span>Price</span><span></span></div>
+      <div id="cfgWrap">
+        {% for c in cfgs %}
+        <div class="cfgrow">
+          <input name="cfg_label" value="{{ c.label }}" placeholder="2 BHK">
+          <input name="cfg_carpet" value="{{ c.carpet }}" placeholder="685 sq ft">
+          <input name="cfg_price" value="{{ c.price }}" placeholder="₹1.35 Cr">
+          <button type="button" class="btn ghost cfgdel" title="Remove" onclick="delCfg(this)">✕</button>
+        </div>
+        {% endfor %}
+      </div>
+      <button type="button" class="btn" onclick="addCfg()">＋ Add configuration</button>
+    </div>
+
+    <div class="form-section">
+      <h2>What makes it sell</h2>
+      <div class="form-grid tight">
+        <label class="lbl full">Project highlights (one per line)
+          <textarea name="highlights" rows="5" placeholder="One highlight per line">{{ p.get('highlights','') }}</textarea></label>
+        <label class="lbl full">Interiors &amp; utilities (one per line)
+          <textarea name="interiors" rows="4" placeholder="Premium fittings, modular kitchen…">{{ p.get('interiors','') }}</textarea></label>
+        <label class="lbl full">Connectivity
+          <input name="connectivity" value="{{ p.get('connectivity','') }}" placeholder="Near expressway, metro…"></label>
+        <label class="lbl full">Search tags <span class="small">locality, landmarks, amenities — improves search &amp; SEO</span>
+          <input name="tags" value="{{ p.get('tags','') }}" placeholder="miragaon, venkatgiri, near school"></label>
+        <label class="lbl full">Notes for team / clients
+          <textarea name="notes" rows="3">{{ p.get('notes','') }}</textarea></label>
+      </div>
+    </div>
+
+    <div class="form-section">
+      <h2>Photos &amp; video</h2>
+      {% if existing %}
+      <div class="mediaGrid">
+        {% for m in existing %}
+        <div class="mediaTile">
+          {% if m.kind == 'photo' and m.path %}
+          <img src="{{ url_for('static', filename=m.path) }}">
+          <label class="mediaDel"><input type="checkbox" name="media_del" value="{{ m.path }}"><span>Remove</span></label>
+          {% elif m.kind == 'video' and m.path %}
+          <video src="{{ url_for('static', filename=m.path) }}" muted></video>
+          <span class="mediaTag">🎬 Video</span>
+          <label class="mediaDel"><input type="checkbox" name="media_del" value="{{ m.path }}"><span>Remove</span></label>
+          {% elif m.url %}
+          <span class="mediaTag">🎬 {{ m.url[:36] }}…</span>
+          {% endif %}
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+      <div class="dz">
+        <input type="file" name="photos" accept="image/*" multiple>
+        <span class="dz-ico">🖼️</span>
+        <span class="dz-t">Drop photos here</span>
+        <span class="dz-s">or click to choose · jpg / png / webp</span>
+        <span class="dz-file"></span>
+        <button type="button" class="dz-rm hidden">Clear selection</button>
+        <div class="dzPrev hidden"></div>
+      </div>
+      <div class="dz">
+        <input type="file" name="video_file" accept="video/*">
+        <span class="dz-ico">🎬</span>
+        <span class="dz-t">Add a video walkthrough</span>
+        <span class="dz-s">optional · mp4 / webm / mov</span>
+        <span class="dz-file"></span>
+        <button type="button" class="dz-rm hidden">Clear selection</button>
+      </div>
+      <label class="lbl mt">…or paste a video / reel link
+        <input name="video_url" placeholder="https://youtube.com/… or https://…/walkthrough.mp4"></label>
+    </div>
+
+    <div class="savebar">
+      <a class="btn ghost" href="{{ url_for('property_detail', pid=d.id) if d else url_for('dashboard') }}">Cancel</a>
+      <div>
+        <button class="btn" type="submit" name="action" value="save">Save &amp; close</button>
+        <button class="btn btn-primary" type="submit" name="action" value="publish">
+          {{ 'Save &amp; publish' if d else 'Save &amp; publish' }}</button>
+      </div>
+    </div>
+  </form>
+</div>
+
+{% if not d %}
+<script>
+// --- guided intake wizard ---
+const WZ_STEPS = 6;
+let wzIdx = 0;
+function wzRender() {
+  document.querySelectorAll('#wizard .wz-step').forEach(s =>
+    s.classList.toggle('hidden', +s.dataset.step !== wzIdx));
+  document.getElementById('wzBack').style.visibility = wzIdx ? 'visible' : 'hidden';
+  document.getElementById('wzNext').textContent = wzIdx === WZ_STEPS - 1 ? 'Finish ✓' : 'Next →';
+  const dots = [...Array(WZ_STEPS).keys()].map(i =>
+    `<i class="dot ${i === wzIdx ? 'on' : ''}"></i>`).join('');
+  document.getElementById('wzDots').innerHTML = dots;
+}
+function wzMove(dir) {
+  if (dir > 0 && wzIdx === WZ_STEPS - 1) { wzApply(); return; }
+  wzIdx = Math.min(WZ_STEPS - 1, Math.max(0, wzIdx + dir));
+  wzRender();
+}
+function skipWizard() { document.getElementById('wizard').classList.add('collapsed'); }
+function setField(name, val) {
+  if (!val) return;
+  const el = document.querySelector(`.form-section [name="${name}"]`);
+  if (el && !el.value) el.value = val;
+}
+function wzApply() {
+  setField('name', document.getElementById('wz_name').value.trim());
+  setField('locality', document.getElementById('wz_locality').value.trim());
+  setField('city', document.getElementById('wz_city').value.trim());
+  setField('developer', document.getElementById('wz_developer').value.trim());
+  const ty = document.getElementById('wz_type').value;
+  const sel = document.querySelector('.form-section [name="property_type"]');
+  if (sel && !sel.value) sel.value = ty;
+  setField('rera', document.getElementById('wz_rera').value.trim());
+  setField('address', document.getElementById('wz_address').value.trim());
+  const hl = document.getElementById('wz_highlights').value.trim();
+  const hlEl = document.querySelector('.form-section [name="highlights"]');
+  if (hl && hlEl && !hlEl.value) hlEl.value = hl;
+  // configs: split each line on – / - separators
+  const ctext = document.getElementById('wz_configs').value.trim();
+  ctext.split(/\n+/).map(s => s.trim()).filter(Boolean).forEach(line => {
+    const parts = line.split(/[–—-]/).map(s => s.trim());
+    addCfg(parts[0] || '', parts[1] || '', parts[2] || '');
+  });
+  document.getElementById('wizard').classList.add('collapsed');
+  document.querySelector('.form-section').scrollIntoView({ behavior: 'smooth' });
+}
+document.addEventListener('DOMContentLoaded', wzRender);
+
+function addCfg(label = '', carpet = '', price = '') {
+  const row = document.createElement('div');
+  row.className = 'cfgrow';
+  row.innerHTML =
+    `<input name="cfg_label" placeholder="2 BHK" value="${label}">` +
+    `<input name="cfg_carpet" placeholder="685 sq ft" value="${carpet}">` +
+    `<input name="cfg_price" placeholder="₹1.35 Cr" value="${price}">` +
+    `<button type="button" class="btn ghost cfgdel" title="Remove" onclick="delCfg(this)">✕</button>`;
+  document.getElementById('cfgWrap').appendChild(row);
+}
+function delCfg(btn) { btn.parentElement.remove(); }
+
+function autofill() {
+  const text = document.getElementById('paste').value.trim();
+  const msg = document.getElementById('fillmsg');
+  if (!text) { msg.textContent = 'Paste some text first.'; return; }
+  msg.textContent = 'Reading…';
+  fetch('/api/parse', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text })
+  })
+    .then(r => r.json())
+    .then(d => {
+      ['name', 'developer', 'property_type', 'locality', 'address', 'city', 'rera',
+       'highlights', 'interiors', 'connectivity', 'tags', 'notes'].forEach(k => {
+        const el = document.querySelector(`[name="${k}"]`);
+        if (el && d[k]) el.value = d[k];
+      });
+      document.getElementById('cfgWrap').innerHTML = '';
+      (d.configs_list || d.configs || []).forEach(c => addCfg(c.label, c.carpet, c.price));
+      msg.textContent = 'Fields filled ✔ — review and add photos.';
+      document.querySelector('.form-section').scrollIntoView({ behavior: 'smooth' });
+    })
+    .catch(() => msg.textContent = 'Could not read the text.');
+}
+</script>
+{% else %}
+<script>
+function addCfg(label = '', carpet = '', price = '') {
+  const row = document.createElement('div');
+  row.className = 'cfgrow';
+  row.innerHTML =
+    `<input name="cfg_label" placeholder="2 BHK" value="${label}">` +
+    `<input name="cfg_carpet" placeholder="685 sq ft" value="${carpet}">` +
+    `<input name="cfg_price" placeholder="₹1.35 Cr" value="${price}">` +
+    `<button type="button" class="btn ghost cfgdel" title="Remove" onclick="delCfg(this)">✕</button>`;
+  document.getElementById('cfgWrap').appendChild(row);
+}
+function delCfg(btn) { btn.parentElement.remove(); }
+</script>
+{% endif %}
+{% endblock %}
