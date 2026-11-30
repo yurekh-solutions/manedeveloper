@@ -111,23 +111,33 @@ def _photo(path):
         return None
 
 
-def fill_image(canv, img, x, y, w, h):
-    """Draw an image into the box, cropping the edges instead of leaving gaps."""
-    try:
-        iw, ih = img.getSize()
-        scale = max(w / float(iw), h / float(ih))
-        dw, dh = iw * scale, ih * scale
-        canv.saveState()
-        p = canv.beginPath()
-        p.rect(x, y, w, h)
-        canv.clipPath(p, stroke=0)
-        canv.drawImage(img, x - (dw - w) / 2.0, y - (dh - h) / 2.0, dw, dh, mask="auto")
-        canv.restoreState()
-    except Exception:
-        try:
-            canv.restoreState()
-        except Exception:
-            pass
+def fit_size(img, w, h):
+    """Full picture inside the box: never cropped, never stretched."""
+    iw, ih = img.getSize()
+    scale = min(w / float(iw or 1), h / float(ih or 1))
+    return iw * scale, ih * scale
+
+
+def _shorten(canv, text, font, size, maxw):
+    """Clip a label that would run past its pill, instead of touching the edge."""
+    text = text or ""
+    if canv.stringWidth(text, font, size) <= maxw:
+        return text
+    while text and canv.stringWidth(text + "…", font, size) > maxw:
+        text = text[:-1]
+    return (text + "…") if text else ""
+
+
+def footer_height(brand):
+    """The band grows with the number of contact lines, so nothing is cut off."""
+    lines = 0
+    if brand.get("phone") or brand.get("whatsapp"):
+        lines += 1
+    if brand.get("email"):
+        lines += 1
+    if brand.get("address"):
+        lines += 2                    # worst case, the address wraps to two lines
+    return max(62, 46 + 10.5 * max(0, lines - 1))
 
 
 class Brochure:
@@ -139,6 +149,7 @@ class Brochure:
         self.c.setAuthor(_txt(brand.get("agency") or "Mane Developers"))
         self.c.setSubject(_txt(brand.get("tagline") or "Property brochure"))
         self.brand, self.url = brand, url
+        self.foot = footer_height(brand)
         self.y = PAGE_H - M
         self.pages = 0
 
@@ -147,8 +158,8 @@ class Brochure:
         self.y -= n
 
     def need(self, n):
-        """Start a fresh page if fewer than n points are left (footer band = 60)."""
-        if self.y - n < 78:
+        """Start a fresh page if fewer than n points are left above the footer."""
+        if self.y - n < self.foot + 18:
             self.new_page()
             return True
         return False
@@ -174,18 +185,29 @@ class Brochure:
             self.y -= size + gap
         return self.y
 
-    def heading(self, s, size=13):
-        self.need(size + 20)
+    def heading(self, s, size=12, gap_top=13, gap_bottom=9, keep=26):
+        """A heading always starts a little clear of what came before it."""
+        self.need(size + gap_top + gap_bottom + keep)
+        if self.y < PAGE_H - M - 1:      # no extra air right under the top margin
+            self.space(gap_top)
         # the short navy bar sits beside the capitals, not under the baseline
         self.c.setFillColor(NAVY)
         self.c.rect(M, self.y - 1.5, 3, size + 1.5, stroke=0, fill=1)
         self.c.setFont(BOLD, size)
         self.c.setFillColor(NAVY)
         self.c.drawString(M + 10, self.y, _txt(s))
-        self.y -= size + 8
+        self.y -= size + gap_bottom
 
-    def bullets(self, items, size=9.6, color=INK):
+    def bullets(self, items, size=9.6, color=INK, heading=None):
+        """Bullets, with their heading kept on the same page as the first ones."""
         width = PAGE_W - 2 * M - 12
+        tall = sum(len(_wrap(self.c, _txt(it), REG, size, width)) * (size + 3) + 1
+                   for it in items)
+        # a short list stays together — one lonely bullet on the next page reads as a mistake
+        if len(items) <= 8:
+            self.need(tall + 6 + (size + 40 if heading else 0))
+        if heading:
+            self.heading(heading)
         for it in items:
             lines = _wrap(self.c, _txt(it), REG, size, width)
             self.need(len(lines) * (size + 3) + 3)
@@ -200,24 +222,28 @@ class Brochure:
 
     def chip_row(self, chips, size=8.6):
         """Rounded pills, wrapping onto extra lines as needed."""
+        room = PAGE_W - 2 * M
         x, y0 = M, self.y
         for label, sub in chips:
+            label, sub = _txt(label), _txt(sub)
             w = max(self.c.stringWidth(label, BOLD, size),
-                    self.c.stringWidth(sub, REG, size)) + 20
+                    self.c.stringWidth(sub, REG, size - 0.4)) + 26
+            w = min(w, room)
             if x + w > PAGE_W - M:
                 x = M
-                y0 -= 38
-            self.need(44)
+                y0 -= 40
+            self.need(48)
             self.c.setFillColor(TINT)
-            self.c.roundRect(x, y0 - 32, w, 32, 7, stroke=0, fill=1)
+            self.c.roundRect(x, y0 - 34, w, 34, 7, stroke=0, fill=1)
             self.c.setFillColor(NAVY)
             self.c.setFont(BOLD, size)
-            self.c.drawString(x + 9, y0 - 14, _txt(label))
+            self.c.drawString(x + 11, y0 - 15, _shorten(self.c, label, BOLD, size, w - 22))
             self.c.setFillColor(MUTED)
-            self.c.setFont(REG, size - 0.6)
-            self.c.drawString(x + 9, y0 - 25, _txt(sub))
-            x += w + 8
-        self.y = y0 - 52
+            self.c.setFont(REG, size - 0.4)
+            self.c.drawString(x + 11, y0 - 26,
+                              _shorten(self.c, sub, REG, size - 0.4, w - 22))
+            x += w + 9
+        self.y = y0 - 54
 
     def rule(self, color=LINE):
         self.need(12)
@@ -230,38 +256,40 @@ class Brochure:
     def finish(self, opening=False):
         """Footer band with contact details + the scan-me QR on every page."""
         c, b = self.c, self.brand
-        top = 60
+        top = self.foot
         c.setFillColor(NAVY)
         c.rect(0, 0, PAGE_W, top, stroke=0, fill=1)
         c.setFillColor(GOLD)
         c.rect(0, top - 2.5, PAGE_W, 2.5, stroke=0, fill=1)
         left = []
-        if b.get("phone"):
+        if b.get("phone") and b.get("whatsapp"):
+            left.append("Call " + b["phone"] + "  ·  WhatsApp " + b["whatsapp"])
+        elif b.get("phone"):
             left.append("Call " + b["phone"])
-        if b.get("whatsapp"):
+        elif b.get("whatsapp"):
             left.append("WhatsApp " + b["whatsapp"])
         if b.get("email"):
             left.append(b["email"])
         c.setFont(BOLD, 10)
         c.setFillColor("#ffffff")
-        c.drawString(M, top - 22, _txt(b.get("agency") or "Mane Developers"))
+        c.drawString(M, top - 21, _txt(b.get("agency") or "Mane Developers"))
         c.setFont(REG, 8.4)
         c.setFillColor("#c9dbe9")
-        y = top - 36
+        y = top - 34
         for ln in left:
             c.drawString(M, y, _txt(ln))
-            y -= 11
+            y -= 10.5
         if b.get("address"):
             for ln in _wrap(c, _txt(b["address"]), REG, 8.4, PAGE_W / 2 - M)[:2]:
                 c.drawString(M, y, ln)
-                y -= 11
+                y -= 10.5
         if opening and self.url:
             c.setFillColor("#ffffff")
             c.roundRect(PAGE_W - M - 46, 12, 46, 46, 4, stroke=0, fill=1)
             draw_qr(c, self.url, PAGE_W - M - 44, 14, 42)
             c.setFont(REG, 7.2)
             c.setFillColor("#c9dbe9")
-            c.drawRightString(PAGE_W - M - 52, top - 22, "Scan for photos & latest price")
+            c.drawRightString(PAGE_W - M - 52, top - 21, "Scan for photos & latest price")
         c.setFillColor("#8fb0cb")
         c.setFont(REG, 7.2)
         c.drawRightString(PAGE_W - M, 6, "Prices and availability change — please confirm before you decide.")
@@ -272,58 +300,78 @@ def build(d, brand, url):
     buf = io.BytesIO()
     doc = Brochure(buf, brand, url, d.get("name") or "Property")
     c = doc.c
-    MARGIN_TOP = PAGE_H - M
 
-    # ---- cover band -------------------------------------------------------
+    # ---- cover: the whole photo, then the name on its own navy band --------
     photos = [m for m in (d.get("media_list") or [])
               if m.get("kind") == "photo" and m.get("path")]
     cover = _photo(photos[0]["path"]) if photos else None
-    band_h = 218 if cover else 126
-    doc.need(band_h + 40)
-    y0 = doc.y - band_h
-    c.setFillColor(NIGHT)
-    c.rect(0, y0, PAGE_W, band_h, stroke=0, fill=1)
-    if cover:
-        c.saveState()
-        p = c.beginPath()
-        p.rect(0, y0, PAGE_W, band_h)
-        c.clipPath(p, stroke=0)
-        fill_image(c, cover, 0, y0, PAGE_W, band_h)
-        # soft scrim so the words stay readable over any photo
-        c.setFillAlpha(0.72)
-        c.setFillColor(NIGHT)
-        c.rect(0, y0, PAGE_W, 84, stroke=0, fill=1)
-        c.setFillAlpha(1)
-        c.restoreState()
-    # text is placed from the bottom of the band up, so lines never collide
-    lines = []
+    photo_w, photo_h = fit_size(cover, PAGE_W, 240) if cover else (0, 0)
+    # a tall photo would leave two empty wings, so the name moves beside it
+    beside = bool(cover) and photo_w < (PAGE_W - 2 * M) * 0.62
+
+    title_x, title_w = M, PAGE_W - 2 * M
+    if beside:
+        title_x = M + photo_w + 26
+        title_w = PAGE_W - M - title_x
+
+    title = []
     for txt, font, size, col in (
             (d.get("name") or "New project", BOLD, 21, "#ffffff"),
             (" · ".join([x for x in (d.get("property_type"), d.get("locality"),
-                                    d.get("city")) if x]), REG, 10, "#c9dbe9"),
+                                    d.get("city")) if x]), REG, 10.5, "#c9dbe9"),
             (("By " + d["developer"]) if d.get("developer") else "", REG, 9, "#9dbdd6")):
-        if (txt or "").strip():
-            wrapped = _wrap(c, _txt(txt.strip()), font, size, PAGE_W - 2 * M)[:2]
-            lines.append((wrapped, font, size, col))
-    cursor = y0 + 8
-    for wrapped, font, size, col in reversed(lines):
+        txt = (txt or "").strip()
+        if txt:
+            title.append((_wrap(c, _txt(txt), font, size, title_w)[:2], font, size, col))
+
+    used = sum(len(ls) * (s + 5) for ls, _, s, _ in title)
+    text_h = used + 34          # air above the name and under the last line
+    if not cover:
+        band_h, band_top = text_h, PAGE_H - M - text_h
+    elif beside:
+        band_h = max(photo_h, text_h)
+        band_top = PAGE_H - band_h
+    else:
+        band_h, band_top = photo_h + text_h, PAGE_H - photo_h - text_h
+    doc.need(band_h + 30)
+
+    c.setFillColor(NIGHT)
+    c.rect(0, band_top, PAGE_W, band_h, stroke=0, fill=1)
+    if cover and beside:
+        c.drawImage(cover, M, band_top + (band_h - photo_h) / 2.0,
+                    photo_w, photo_h, mask="auto")
+        line_y = band_top + (band_h + used) / 2.0 - title[0][2] + 2 if title else band_top
+    elif cover:
+        c.drawImage(cover, (PAGE_W - photo_w) / 2.0, PAGE_H - photo_h,
+                    photo_w, photo_h, mask="auto")
+        line_y = PAGE_H - photo_h - 22
+    else:
+        line_y = PAGE_H - M - 22
+
+    for wrapped, font, size, col in title:
         c.setFont(font, size)
         c.setFillColor(col)
-        for ln in reversed(wrapped):
-            c.drawString(M, cursor, ln)
-            cursor += size + 4
-    doc.y = y0 - 22
+        for ln in wrapped:
+            c.drawString(title_x, line_y, ln)
+            line_y -= size + 5
+    doc.y = band_top - 22
 
     # ---- extra photos as a strip ------------------------------------------
     strip = [_photo(m["path"]) for m in photos[1:4]]
     strip = [s for s in strip if s]
     if strip:
-        doc.need(78)
-        gap = 8
-        sw = (PAGE_W - 2 * M - gap * (len(strip) - 1)) / float(len(strip))
-        for i, im in enumerate(strip):
-            fill_image(c, im, M + i * (sw + gap), doc.y - 66, sw, 66)
-        doc.space(78)
+        doc.need(104)
+        gap, h = 8, 84
+        shapes = [im.getSize()[0] / float(im.getSize()[1] or 1) for im in strip]
+        room = PAGE_W - 2 * M - gap * (len(shapes) - 1)
+        while h > 30 and sum(h * a for a in shapes) > room:
+            h -= 2                     # keep every photo whole, just smaller
+        x = M + max(0.0, (room - sum(h * a for a in shapes)) / 2.0)
+        for im, a in zip(strip, shapes):
+            w = h * a
+            c.drawImage(im, x, doc.y - h, w, h, mask="auto")
+            x += w + gap
+        doc.space(h + 16)
 
     # ---- quick facts ------------------------------------------------------
     if d.get("rera"):
@@ -337,7 +385,7 @@ def build(d, brand, url):
 
     configs = d.get("configs_list") or []
     if configs:
-        doc.heading("Sizes and prices")
+        doc.heading("Sizes and prices", keep=56)
         chips = []
         for cfg in configs[:8]:
             chips.append((cfg.get("label") or "Unit",
@@ -347,25 +395,20 @@ def build(d, brand, url):
     # where it stands and how to reach it comes before the long lists,
     # so a two-page brochure breaks on details rather than on the basics
     if d.get("address") or d.get("locality"):
-        doc.heading("Where it is", size=11)
+        doc.heading("Where it is")
         doc.text(d.get("address") or d.get("locality"), size=9.4, color=MUTED)
 
     if d.get("connectivity"):
         doc.heading("Nearby places and travel")
         doc.text(d["connectivity"], size=9.8, color=MUTED)
-        doc.space(6)
 
     highs = [h.strip(" •✔️") for h in (d.get("highlights") or "").splitlines() if h.strip()]
     if highs:
-        doc.heading("What makes it special")
-        doc.bullets(highs[:12])
-        doc.space(6)
+        doc.bullets(highs[:12], heading="What makes it special")
 
     inters = [h.strip(" •🔹") for h in (d.get("interiors") or "").splitlines() if h.strip()]
     if inters:
-        doc.heading("Inside the home")
-        doc.bullets(inters[:12])
-        doc.space(6)
+        doc.bullets(inters[:12], heading="Inside the home")
 
     if d.get("notes"):
         doc.need(34)

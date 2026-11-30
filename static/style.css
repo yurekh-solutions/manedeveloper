@@ -35,7 +35,7 @@
 }
 
 * { box-sizing: border-box; margin: 0; }
-html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; scroll-padding-top: 96px; }
 body {
   font-family: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   background: var(--bg); color: var(--ink);
@@ -248,9 +248,13 @@ a.chip-link:hover { background: var(--brand); color: #fff; text-decoration: none
   line-height: 0; }
 .gallery a.gal img { transition: transform .35s ease; }
 .gallery a.gal:hover img { transform: scale(1.07); }
-/* first photo becomes a wide banner on the public page */
+/* first photo becomes a wide banner on the public page — shown whole, never cropped */
 .gallery.big a.gal:first-child { grid-column: 1 / -1; }
-.gallery.big a.gal:first-child img { height: clamp(200px, 42vw, 400px); }
+.gallery.big a.gal:first-child img { height: auto; max-height: 78vh; object-fit: contain;
+  background: var(--tint); }
+/* two photos only: the second one gets the full width instead of a lonely tile */
+.gallery.big a.gal:nth-child(2):last-child { grid-column: 1 / -1; }
+.gallery.big a.gal:nth-child(2):last-child img { height: clamp(180px, 26vw, 300px); }
 
 /* ---------------- forms ---------------- */
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 16px; }
