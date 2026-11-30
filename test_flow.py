@@ -281,6 +281,31 @@ def main():
             os.remove(_fp)
     print("  photo order picks the cover, duplicate opens a clean next phase")
 
+    # 21. a card on the dashboard can be deleted, and its photo and enquiries go with it
+    _page = c.get("/").get_data(as_text=True)
+    assert 'formaction="/delete/%d"' % _copy["id"] in _page, "every card needs a delete option"
+    _tmp_rel = "uploads/_delete_me.jpg"
+    with open(os.path.join("static", _tmp_rel), "wb") as _fh:
+        _fh.write(b"\xff\xd8\xff\xd9")
+    _con = sqlite3.connect(A.DB)
+    _con.execute("UPDATE properties SET media=? WHERE id=?",
+                 (_json.dumps([{"kind": "photo", "path": _tmp_rel}]), _copy["id"]))
+    _con.execute("INSERT INTO enquiries (property_id, name, phone, created_at)"
+                 " VALUES (?,?,?,?)",
+                 (_copy["id"], "Test buyer", "9000000000", "2026-01-01T00:00:00"))
+    _con.commit()
+    _con.close()
+    _r = c.post(f"/delete/{_copy['id']}", follow_redirects=True)
+    assert "was deleted" in _r.get_data(as_text=True)
+    assert not os.path.isfile(os.path.join("static", _tmp_rel)), "the photo should go with it"
+    _con = sqlite3.connect(A.DB)
+    assert _con.execute("SELECT COUNT(*) FROM properties WHERE id=?",
+                        (_copy["id"],)).fetchone()[0] == 0
+    assert _con.execute("SELECT COUNT(*) FROM enquiries WHERE property_id=?",
+                        (_copy["id"],)).fetchone()[0] == 0
+    _con.close()
+    print("  a card can be deleted from the dashboard, with its photo and enquiries")
+
     print("ALL FLOW STEPS PASSED")
     print("  login  create+autofill  publish  duplicate guard  QR  brochure")
     print("  public page  portfolio  buyer enquiry with source  CRM  filters")

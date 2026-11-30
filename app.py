@@ -1495,6 +1495,9 @@ def delete_property(pid):
         db.execute("DELETE FROM properties WHERE id=?", (pid,))
         db.execute("DELETE FROM enquiries WHERE property_id=?", (pid,))
         db.commit()
+        flash("“%s” was deleted, along with its enquiries." % (row["name"] or "That project"))
+    else:
+        flash("That project was already gone.")
     return redirect(url_for("dashboard"))
 
 
