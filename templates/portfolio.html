@@ -28,9 +28,6 @@
       <div class="card-cover">
         {% if d.cover %}<img src="{{ url_for('static', filename=d.cover) }}" alt="{{ d.name }}" loading="lazy">
         {% else %}<span class="cover-ph" aria-hidden="true">{{ icon.icon('building', 34) }}</span>{% endif %}
-        {% if d.configs_list %}
-        <span class="priceTag">{{ d.configs_list[0].price }}</span>
-        {% endif %}
       </div>
       <div class="card-body">
         <h3>{{ d.name }}</h3>

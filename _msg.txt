@@ -1,6 +1,7 @@
-Photo upload added to the paste box on the dashboard
+Price overlay removed from the portfolio cards
 
-The paste box now carries a slim drop zone: photos ride along with the
-pasted text, get the same browser-side shrink and server-side guard as
-the form, and land on the new listing straight away. The drop-zone
-thumbnail strip now actually shows on both pages.
+The .priceTag pill was being blown up by the .card-cover span rule
+(34px, half transparent) because that selector outranked the pill's own
+font size, turning the price into a large translucent box sitting on
+top of the cover photo. The pill is gone from the card markup along
+with its unused style; the buyer's page still shows the full price.

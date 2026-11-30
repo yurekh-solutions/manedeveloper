@@ -833,9 +833,6 @@ ul.dots .ic { color: var(--brand); margin-top: 4px; }
 .portCall .btn:hover { background: var(--tint-2); color: var(--brand-deep); }
 .portGrid { gap: 20px; }
 .portGrid .card { height: 100%; }
-.priceTag { position: absolute; left: 12px; bottom: 12px; background: rgba(1, 34, 56, .88);
-  color: #fff; font-size: 12.5px; font-weight: 700; padding: 5px 12px; border-radius: 20px;
-  font-family: "Inter", sans-serif; }
 .byline { color: var(--muted); font-size: 12.5px; margin-top: 6px; }
 .seeMore { margin: auto 0 0; padding-top: 14px; color: var(--brand); font-weight: 700; font-size: 13.5px; }
 .card:hover .seeMore { text-decoration: underline; }
