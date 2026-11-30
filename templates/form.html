@@ -148,7 +148,11 @@
           <span class="mediaTag">{{ icon.icon('film', 14) }} Video</span>
           <label class="mediaDel"><input type="checkbox" name="media_del" value="{{ m.path }}"><span>Remove</span></label>
           {% elif m.url %}
-          <span class="mediaTag">{{ icon.icon('film', 14) }} {{ m.url[:36] }}…</span>
+          <span class="mediaLink">{{ icon.icon('film', 20) }}
+            <span>{% if m.play == 'link' %}{{ m.site or 'Video' }}<em>opens in a new tab</em>
+            {% elif m.play == 'direct' %}Video file<em>plays here</em>
+            {% else %}{{ m.site or 'Video' }}<em>plays here</em>{% endif %}</span></span>
+          <label class="mediaDel"><input type="checkbox" name="media_del" value="{{ m.url }}"><span>Remove</span></label>
           {% endif %}
         </div>
         {% endfor %}
@@ -167,13 +171,15 @@
         <input type="file" name="video_file" accept="video/*" data-max-mb="{{ max_upload_mb }}">
         <span class="dz-ico">{{ icon.icon('film', 26) }}</span>
         <span class="dz-t">Add a video walkthrough</span>
-        <span class="dz-s">optional · mp4 / webm / mov · up to {{ max_upload_mb }} MB</span>
+        <span class="dz-s">optional · mp4 / webm / mov · up to {{ max_upload_mb }} MB · a long
+          walkthrough is better pasted as a link below — a big upload is wiped when the server restarts</span>
         <span class="dz-file"></span>
         <button type="button" class="dz-rm hidden">Clear selection</button>
       </div>
       <label class="lbl mt">…or paste a video / reel link
-        <span class="small">best for long walkthroughs — takes no space on the server</span>
-        <input name="video_url" placeholder="https://youtube.com/… or https://…/walkthrough.mp4"></label>
+        <span class="small">YouTube, Google Drive, Vimeo or a reel — the video stays on that
+          site, so a long walkthrough costs nothing and never disappears</span>
+        <input name="video_url" placeholder="youtube.com/watch?v=… · drive.google.com/… · youtu.be/…"></label>
     </div>
 
     <div class="savebar">

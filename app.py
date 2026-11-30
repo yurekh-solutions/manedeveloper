@@ -34,6 +34,7 @@ from werkzeug.utils import secure_filename
 
 import mirror
 import notify
+import videolink
 
 PHOTO_EXT = {".jpg", ".jpeg", ".png", ".webp"}
 VIDEO_EXT = {".mp4", ".webm", ".mov"}
@@ -1415,7 +1416,9 @@ def new_listing():
         media = save_files(pid, request.files.getlist("photos"), "photo")
         media += save_files(pid, [request.files.get("video_file")], "video")
         if f.get("video_url", "").strip():
-            media.append({"kind": "video", "url": f["video_url"].strip()})
+            # a pasted link is cleaned up into the address a player accepts,
+            # so a YouTube or Drive link actually plays instead of blanking out
+            media.append({"kind": "video", **videolink.playable(f["video_url"])})
         db.execute("UPDATE properties SET media=? WHERE id=?",
                    (json.dumps(media, ensure_ascii=False), pid))
         if f.get("action") == "publish":
@@ -1442,11 +1445,16 @@ def edit_listing(pid):
         media = json.loads(row["media"] or "[]")
         deleted = f.getlist("media_del")
         remove_media(deleted)
-        media = [m for m in media if m.get("path") not in deleted]
+        # a photo or an uploaded video has a path; a pasted link only has its
+        # address, so both are matched by whichever one the item carries
+        media = [m for m in media if (m.get("path") or m.get("url")) not in deleted]
+        # the one link box replaces the link it already had, so saving twice
+        # does not pile two copies of the same walkthrough onto the listing
+        media = [m for m in media if m.get("path") or not m.get("url")]
         media += save_files(pid, request.files.getlist("photos"), "photo")
         media += save_files(pid, [request.files.get("video_file")], "video")
         if f.get("video_url", "").strip():
-            media.append({"kind": "video", "url": f["video_url"].strip()})
+            media.append({"kind": "video", **videolink.playable(f["video_url"])})
         db.execute(
             """UPDATE properties SET name=?, developer=?, property_type=?, locality=?,
                address=?, city=?, rera=?, configs=?, highlights=?, interiors=?,

@@ -30,10 +30,16 @@
       {% if m.kind == 'photo' %}
         <a class="gal" href="{{ url_for('static', filename=m.path) }}" target="_blank" rel="noopener">
           <img src="{{ url_for('static', filename=m.path) }}" alt="{{ d.name }}" loading="lazy"></a>
+      {% elif m.play == 'direct' %}
+        <video src="{{ m.url }}" controls playsinline></video>
+      {% elif m.play == 'link' %}
+        <a class="galLink" href="{{ m.url }}" target="_blank" rel="noopener">
+          {{ icon.icon('film', 26) }}<span>Watch the video</span></a>
       {% elif m.url %}
-        <iframe src="{{ m.url }}" allowfullscreen></iframe>
+        <iframe src="{{ m.url }}" allowfullscreen
+                allow="accelerometer; clipboard-write; encrypted-media; picture-in-picture"></iframe>
       {% else %}
-        <video src="{{ url_for('static', filename=m.path) }}" controls></video>
+        <video src="{{ url_for('static', filename=m.path) }}" controls playsinline></video>
       {% endif %}
     {% endfor %}
   </div>

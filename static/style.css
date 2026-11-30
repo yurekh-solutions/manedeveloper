@@ -255,6 +255,12 @@ a.chip-link:hover { background: var(--brand); color: #fff; text-decoration: none
 /* two photos only: the second one gets the full width instead of a lonely tile */
 .gallery.big a.gal:nth-child(2):last-child { grid-column: 1 / -1; }
 .gallery.big a.gal:nth-child(2):last-child img { height: clamp(180px, 26vw, 300px); }
+/* a video that lives on Instagram or a portal cannot be framed: show a button */
+.gallery a.galLink { display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 8px; aspect-ratio: 16 / 9; border-radius: var(--radius-sm); border: 1px solid var(--line);
+  background: var(--tint); color: var(--brand-deep); text-decoration: none;
+  font: 600 13px/1.3 "Inter", system-ui, sans-serif; }
+.gallery a.galLink:hover { border-color: var(--brand); color: var(--brand); }
 
 /* ---------------- forms ---------------- */
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 16px; }
@@ -324,6 +330,16 @@ legend { font-size: 13px; font-weight: 700; padding: 0 8px; color: var(--brand);
 .mediaItem, .mediaTile { position: relative; display: block; cursor: pointer; }
 .mediaTile img { width: 116px; height: 86px; object-fit: cover; border-radius: var(--radius-sm);
   border: 1px solid var(--line-strong); display: block; transition: .16s; }
+/* a pasted link has no picture to show, so it gets a tile of the same size */
+.mediaTile .mediaLink { width: 116px; height: 86px; border-radius: var(--radius-sm);
+  border: 1px solid var(--line-strong); background: var(--tint); color: var(--brand-deep);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px;
+  text-align: center; padding: 0 7px; overflow: hidden; box-sizing: border-box;
+  font: 600 10.5px/1.25 "Inter", system-ui, sans-serif; }
+.mediaTile .mediaLink span { display: block; max-width: 100%; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap; }
+.mediaTile .mediaLink em { display: block; font-style: normal; font-weight: 400;
+  color: var(--muted); font-size: 9.5px; }
 .mediaTile input { position: absolute; opacity: 0; pointer-events: none; }
 .mediaTile-x { position: absolute; inset: auto 6px 6px 6px; background: rgba(1, 48, 82, .86);
   color: #fff; font-size: 11px; font-weight: 600; text-align: center; border-radius: 7px;
