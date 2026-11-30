@@ -68,6 +68,39 @@ def main():
     assert "9967370060" in launch["notes"] and "Nimbesh Desai" in launch["notes"]
     print("LAUNCH MESSAGE PARSED", flush=True)
 
+    # same facts, pipe separators and an emoji in front of every size row
+    sunrise = A.parse_listing(
+        "🏡 *LAUNCHING: SUNRISE PARK* 🏡\n"
+        "Premium 1 and 2 BHK homes at Bhayandar West, near the station.\n\n"
+        "🛏 1 BHK | 450 Sq. Ft. | ₹62 Lakhs\n"
+        "🛏 2 BHK | 680 Sq. Ft. | ₹89 Lakhs\n"
+        "✅ MahaRERA: P51700012345\n"
+        "🏊 Clubhouse with swimming pool\n"
+        "🚉 5 min from Bhayandar station\n"
+        "📞 Call: Rohit Sharma 9820011223")
+    assert sunrise["name"] == "Sunrise Park", sunrise["name"]
+    assert sunrise["property_type"] == "Residential", sunrise["property_type"]
+    assert sunrise["locality"] == "Bhayandar West", sunrise["locality"]
+    assert [c["label"] for c in sunrise["configs"]] == ["1 BHK", "2 BHK"], sunrise["configs"]
+    assert sunrise["highlights"] == "Clubhouse with swimming pool", sunrise["highlights"]
+    assert "5 min from" in sunrise["connectivity"], sunrise["connectivity"]
+    assert "Rohit Sharma" in sunrise["notes"], sunrise["notes"]
+
+    # a shop message, one size in crore
+    shop = A.parse_listing(
+        "*NEW LAUNCH: KANAK ARCADE*\n"
+        "Retail shops at Nalasopara East on the highway.\n\n"
+        "🔹 Shop: 300 sq ft @ ₹45 Lakhs\n"
+        "🔹 Shop: 650 sq ft @ ₹1.35 Cr\n"
+        "🔹 24x7 water supply\n\n"
+        "Contact Mr. Rahul 9867012345")
+    assert shop["name"] == "Kanak Arcade", shop["name"]
+    assert shop["property_type"] == "Retail Shop", shop["property_type"]
+    assert shop["locality"] == "Nalasopara East", shop["locality"]
+    assert len(shop["configs"]) == 2 and shop["configs"][1]["price"] == "₹1.35 Cr", shop["configs"]
+    assert "Rahul" in shop["notes"], shop["notes"]
+    print("OTHER MESSAGE SHAPES PARSED", flush=True)
+
     d = A.parse_listing(SAMPLE)
     for k in ("name", "locality", "developer", "property_type", "address", "rera"):
         print(f"{k:15}= {d[k]}")

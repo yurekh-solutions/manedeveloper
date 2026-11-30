@@ -253,7 +253,17 @@ function autofill() {
       });
       document.getElementById('cfgWrap').innerHTML = '';
       (d.configs_list || d.configs || []).forEach(c => addCfg(c.label, c.carpet, c.price));
-      msg.textContent = 'Fields filled — now scroll down and add the photos and the video.';
+      // tell them what came out of the text, so nothing has to be hunted for
+      const sizes = (d.configs_list || d.configs || []).length;
+      const bits = [];
+      if (d.name) bits.push('the name');
+      if (sizes) bits.push(sizes + (sizes > 1 ? ' sizes' : ' size'));
+      if (d.highlights) bits.push('what makes it special');
+      if (d.connectivity) bits.push('places nearby');
+      if (d.notes) bits.push('the contact');
+      msg.textContent = bits.length
+        ? 'Separated it into ' + bits.join(', ') + ' — now add the photos and the video.'
+        : 'Could not make sense of that text — fill the fields by hand.';
       document.querySelector('.form-section').scrollIntoView({ behavior: 'smooth' });
     })
     .catch(() => msg.textContent = 'Could not read the text.');

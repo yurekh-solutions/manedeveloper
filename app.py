@@ -601,7 +601,46 @@ _CARPET_ONE_RE = re.compile(r"([\d][\d,]*)\s*(?:sq\.?\s*ft|sqft|sq\.?\s*feet)", 
 _TYPE_HINTS = [("office", "Commercial Office"), ("showroom", "Showroom"),
                ("shop", "Retail Shop"), ("retail", "Retail Shop"),
                ("warehouse", "Warehouse"), ("plot", "Plot"), ("villa", "Villa"),
-               ("commercial", "Commercial"), ("residential", "Residential")]
+               ("commercial", "Commercial"), ("residential", "Residential"),
+               ("apartment", "Apartment"), ("flat", "Apartment"),
+               ("homes", "Residential"), ("tenament", "Residential")]
+
+# a size row starts with the use and a number: 2 BHK, 1 RK, Studio, Office…
+_CFG_LABEL_RE = re.compile(
+    r"^(?:(\d+)\s*(bhk|rk|bed(?:room)?s?)|(studio|office\s+space|office|shop|showroom|plot|unit))\b",
+    re.I)
+# a line that talks about how close things are belongs with travel, not highlights
+_NEAR_RE = re.compile(
+    r"connectivity|expressway|\bWEH\b|\bmetro\b|\bstation\b|\bmall\b|\bairport\b"
+    r"|\bwalk(?:ing)?\s+(?:distance|away)\b|\bmin(?:ute)?s?\s+from\b", re.I)
+
+
+def _config_line(line):
+    """One size row, whatever separators the sender used.
+
+    '1 BHK – 455 sq.ft. carpet – ₹70 Lakhs' and '1 BHK | 450 Sq. Ft. | ₹62 Lakhs'
+    and '🛏 2 BHK: 680 sq ft @ ₹89 Lakhs' all read the same way.
+    """
+    clean = _LEAD_MARKS.sub("", line).strip().strip("•-–* ").strip()
+    m = _CFG_LABEL_RE.match(clean)
+    if not m:
+        return None
+    if m.group(1):
+        unit = m.group(2).lower()
+        if unit.startswith("bed"):
+            label = f"{m.group(1)} Bedroom"
+        elif unit == "rk":
+            label = f"{m.group(1)} RK"
+        else:
+            label = f"{m.group(1)} BHK"
+    else:
+        label = "Office space" if m.group(3).lower().startswith("office") \
+            else m.group(3).capitalize()
+    rest = clean[m.end():]
+    carpet, price = _carpet_text(rest), _price_text(rest)
+    if not carpet and not price:
+        return None
+    return {"label": label, "carpet": carpet, "price": price}
 
 
 def _clean_name(line):
@@ -671,10 +710,15 @@ def _fill_from_blurb(d, text):
             if word in low:
                 d["property_type"] = label
                 break
+        if not d["property_type"] and any(
+                c["label"].endswith(("BHK", "RK", "Bedroom")) for c in d["configs"]):
+            d["property_type"] = "Residential"
 
     if not d["locality"]:
         for pat in (r"heart of\s+([A-Z][^,.\n]{2,28})",
-                    r"(?:located|situated)\s+(?:at|in)\s+([A-Z][^,.\n]{2,28})"):
+                    r"(?:located|situated)\s+(?:at|in)\s+([A-Z][^,.\n]{2,28})",
+                    r"\bat\s+([A-Z][^,.\n]{2,28}?)"
+                    r"(?=[,.]|\s+(?:on|off|near|behind|close)\b)"):
             m = re.search(pat, body)
             if m:
                 d["locality"] = m.group(1).strip(" -–")
@@ -693,15 +737,17 @@ def _fill_from_blurb(d, text):
                 continue
             if line == d["name"] or line.isupper():  # ALL-CAPS lines are slogans
                 continue
+            if re.match(r"^(?:maha)?rera\b", line, re.I):  # the RERA line is not a highlight
+                continue
             if _PHONE_RE.search(line) or _PRICE_RE.search(line) or _CARPET_RANGE_RE.search(line):
                 continue
-            if re.search(r"connectivity|expressway|\bWEH\b|\bmetro\b", line, re.I):
+            if _NEAR_RE.search(line):
                 continue
             keep.append(line)
         d["highlights"] = "\n".join(dict.fromkeys(keep))
 
-    near = [re.sub(r"^At\s+", "", line) for _, line in rows
-            if re.search(r"connectivity|expressway|\bWEH\b|\bmetro\b", line, re.I)
+    near = [re.sub(r"^At\s+", "", line) for raw, line in rows
+            if _BULLET_RE.match(raw) and _NEAR_RE.search(line)
             and not line.endswith(":") and not _PRICE_RE.search(line)]
     for line in dict.fromkeys(near):
         if line.lower() not in (d["connectivity"] or "").lower():
@@ -712,7 +758,14 @@ def _fill_from_blurb(d, text):
         if not m:
             continue
         before = rows[i - 1][1] if i else ""
-        who = before if re.fullmatch(r"[A-Za-z][A-Za-z.'\- ]{2,30}", before or "") else ""
+        who = before if re.fullmatch(r"[A-Z][a-z]+(?: [A-Z][a-z]+){0,2}", before or "") else ""
+        if not who:  # "Contact Mr. Rahul 98670 12345" / "Call: Rohit Sharma …"
+            m2 = re.search(r"(?:mr\.?|ms\.?|mrs\.?|shri)\s+([A-Z][a-z]+(?: [A-Z][a-z]+)?)",
+                           line, re.I)
+            if not m2:
+                m2 = re.search(r"(?:call|contact|sales)\s*[:\-]?\s*"
+                               r"([A-Z][a-z]+(?: [A-Z][a-z]+)?)", line, re.I)
+            who = m2.group(1).strip() if m2 else ""
         note = f"Site contact: {who} {m.group(0).strip()}".strip()
         if note not in (d["notes"] or ""):
             d["notes"] = (d["notes"] + "\n" + note).strip()
@@ -739,22 +792,28 @@ def parse_listing(text):
         # an emoji bullet is an item, not a heading — otherwise one line saying
         # "Excellent WEH Connectivity" would swallow the rest of the message
         heading = line.endswith(":") or not _BULLET_RE.match(raw.strip())
+        cfg = _config_line(line)
+        if cfg:
+            d["configs"].append(cfg)
+            continue
         m = CFG_RE.match(line)
         if m:
             d["configs"].append({"label": m.group(1).strip(),
                                  "carpet": m.group(2).strip(),
                                  "price": m.group(3).strip()})
             continue
-        if heading and ("configuration" in low or "pricing" in low):
+        if heading and ("configuration" in low or "pricing" in low or "prices" in low
+                        or low.startswith("sizes") or low.startswith("size and")):
             section = "configs"
             continue
-        if heading and "highlight" in low:
+        if heading and ("highlight" in low or "makes it special" in low):
             section = "highlights"
             continue
         if heading and ("interior" in low or "utilities" in low):
             section = "interiors"
             continue
-        if heading and ("connectivity" in low or "connected" in low):
+        if heading and ("connectivity" in low or "connected" in low or "nearby" in low
+                        or "near by" in low or "how close" in low):
             section = "connectivity"
             continue
         if line.startswith("📍") and "loc" in low:
@@ -768,9 +827,11 @@ def parse_listing(text):
                 d["name"], d["locality"] = _split_name(line)
                 continue
             mb = re.search(r"\bby\s+(.+?)\.?\s*$", line, re.I)
-            if mb and ("project" in low or "residential" in low or "commercial" in low):
+            named = ("project" in low or "residential" in low or "commercial" in low)
+            if mb and (named or len(line) <= 40):
                 d["developer"] = mb.group(1).strip().rstrip(".")
-                d["property_type"] = re.split(r"\s+Project\b", line, flags=re.I)[0].strip()
+                if named:
+                    d["property_type"] = re.split(r"\s+Project\b", line, flags=re.I)[0].strip()
             elif not d["notes"]:
                 d["notes"] = line
         elif section == "highlights":
@@ -789,6 +850,8 @@ def _split_name(line):
     clean = _clean_name(line)
     parts = [p.strip() for p in re.split(r"[,|]", clean) if p.strip()]
     name = parts[0] if parts else clean
+    if name.isupper():  # 'GREEN VALLEY' -> 'Green Valley'
+        name = name.title()
     locality = parts[-1] if len(parts) > 1 and len(parts[-1]) <= 40 else ""
     return name, locality
 
