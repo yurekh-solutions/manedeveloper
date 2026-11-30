@@ -1375,8 +1375,8 @@ def paste_listing():
 
     This is the whole point of the desk — somebody arrives with the text they
     already have (a WhatsApp forward, a brochure, an Excel row) and leaves
-    with a link. Photos and the live switch wait on the next page, so nothing
-    else is asked here.
+    with a link. Photos can ride along with the paste; the live switch and
+    the video link wait on the next page, so nothing else is asked here.
     """
     text = (request.form.get("text") or "").strip()
     if len(text) < 8:
@@ -1407,8 +1407,13 @@ def paste_listing():
     )
     pid = cur.lastrowid
     db.execute("UPDATE properties SET slug=? WHERE id=?", (make_slug(name), pid))
+    media = save_files(pid, request.files.getlist("photos"), "photo")
+    if media:
+        db.execute("UPDATE properties SET media=? WHERE id=?",
+                   (json.dumps(media, ensure_ascii=False), pid))
     db.commit()
-    flash("Link ready. Add photos if you have them, then make it live.")
+    flash("Link ready — photos are on it. Make it live when you want." if media
+          else "Link ready. Add photos if you have them, then make it live.")
     return redirect(url_for("property_detail", pid=pid))
 
 

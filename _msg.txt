@@ -1,0 +1,6 @@
+Photo upload added to the paste box on the dashboard
+
+The paste box now carries a slim drop zone: photos ride along with the
+pasted text, get the same browser-side shrink and server-side guard as
+the form, and land on the new listing straight away. The drop-zone
+thumbnail strip now actually shows on both pages.

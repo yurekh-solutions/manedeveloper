@@ -5,9 +5,18 @@
   <h1>Paste the details, get a link</h1>
   <p class="hero-sub">Whatever you already have — the WhatsApp forward, the brochure line, an Excel
      row. It gets sorted into fields and turned into a page you can send to a buyer.</p>
-  <form method="post" action="{{ url_for('paste_listing') }}" class="startForm">
+  <form method="post" action="{{ url_for('paste_listing') }}" enctype="multipart/form-data" class="startForm">
     <textarea name="text" rows="6" required autofocus
       placeholder="SURYA HERITAGE, Mira Road (E)&#10;Premium residential by Sunrise Builders&#10;1 BHK – 455 sq.ft. – ₹70 Lakhs&#10;2 BHK – 655 sq.ft. – ₹98 Lakhs&#10;MahaRERA 51700051908"></textarea>
+    <div class="dz dz-slim">
+      <input type="file" name="photos" accept="image/*" multiple>
+      <span class="dz-ico">{{ icon.icon('image', 20) }}</span>
+      <span class="dz-txt"><span class="dz-t">Add photos</span>
+        <span class="dz-s">optional · jpg / png / webp · each one is shrunk to under 1 MB</span></span>
+      <span class="dz-file"></span>
+      <button type="button" class="dz-rm hidden">Clear selection</button>
+      <div class="dzPrev hidden"></div>
+    </div>
     <div class="startFoot">
       <button class="btn btn-primary" type="submit">{{ icon.icon('link', 16) }} Make the link</button>
       <a class="startAlt" href="{{ url_for('new_listing') }}">or fill the form yourself</a>

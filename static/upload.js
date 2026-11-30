@@ -91,7 +91,7 @@
       zone.classList.remove("has-file");
       if (out) out.textContent = "";
       if (clear) clear.classList.add("hidden");
-      if (prev) prev.innerHTML = "";
+      if (prev) { prev.innerHTML = ""; prev.classList.add("hidden"); }
       return;
     }
 
@@ -112,6 +112,7 @@
       zone.appendChild(prev);
     }
     prev.innerHTML = "";
+    prev.classList.remove("hidden");
     files.slice(0, 10).forEach(function (f) {
       if (!/^image\//.test(f.type)) return;
       const img = document.createElement("img");
