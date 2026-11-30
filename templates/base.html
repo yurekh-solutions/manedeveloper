@@ -74,5 +74,15 @@
 <footer>Mane Developers · your property desk · your data stays on your own disk</footer>
 {% endif %}
 <script src="{{ url_for('static', filename='upload.js') }}"></script>
+<script>
+  // The server dozes off after 15 quiet minutes, and the next person then meets
+  // its boot screen instead of this page. A quiet ping every few minutes keeps it
+  // awake for as long as someone has a page open.
+  setInterval(function () {
+    if (document.visibilityState === "visible") {
+      fetch("/health", { cache: "no-store" }).catch(function () {});
+    }
+  }, 4 * 60 * 1000);
+</script>
 </body>
 </html>

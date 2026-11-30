@@ -1,12 +1,17 @@
 name: Keep Render awake
 
-# Render's free tier sleeps after ~15 minutes with no traffic. GitHub's scheduled
-# runs are best-effort and can start 10+ minutes late, which left gaps long enough
-# for the instance to doze off. So each run now keeps pinging for a few minutes
-# instead of firing once: the app stays warm almost continuously.
+# Render's free tier sleeps after ~15 minutes with no traffic, and the next
+# visitor meets Render's boot screen instead of the page.
+#
+# GitHub treats "*/5" crons as suggestions only: it started this job a handful
+# of times a day, not every five minutes, and short runs queued up behind each
+# other and got dropped. One long run every half hour is started far more
+# reliably, and it keeps pinging for almost the whole window, so the app is
+# warm nearly all the time. Inside the app itself, an open page also pings
+# /health every four minutes, which covers the desk while you are working.
 on:
   schedule:
-    - cron: "*/5 * * * *"
+    - cron: "*/30 * * * *"
   workflow_dispatch:
 
 # never let two keep-alive jobs pile up on top of each other
@@ -17,18 +22,18 @@ concurrency:
 jobs:
   ping:
     runs-on: ubuntu-latest
-    timeout-minutes: 9
+    timeout-minutes: 32
     steps:
-      - name: Ping /health about once a minute
+      - name: Ping /health once a minute for half an hour
         env:
           URL: https://manedeveloper.onrender.com/health
         run: |
           last=""
-          for i in 1 2 3 4 5; do
+          for i in $(seq 1 28); do
             # || true keeps a curl timeout from killing the whole run early
             last=$(curl -s -o /dev/null -w "%{http_code}" --max-time 60 "$URL" || true)
             echo "$(date -u +%H:%M:%S) ping $i -> HTTP $last"
-            if [ "$i" -lt 5 ]; then sleep 55; fi
+            if [ "$i" -lt 28 ]; then sleep 58; fi
           done
           # 000 means the request never got through (runner network), so flag it
           if [ "$last" = "000" ]; then
