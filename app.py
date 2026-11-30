@@ -421,7 +421,7 @@ def _date(value):
 # Our own pages put an icon in front of every line, so two markers on one line
 # looks untidy — this drops the leading ones and keeps the words.
 _LEAD_MARKS = re.compile(
-    r"^[\s\u2022\u2190-\u21FF\u2600-\u27BF\u2B00-\u2B5F\U0001F000-\U0001FAFF]+")
+    r"^[\s\u2022\u2190-\u21FF\u2600-\u27BF\u2B00-\u2B5F\U0001F000-\U0001FAFF\uFE0F]+")
 
 
 @app.template_filter("neat")
@@ -585,35 +585,176 @@ CFG_RE = re.compile(
     re.I,
 )
 
+# --- the loose shape of a forwarded launch message --------------------------
+# an emoji in front of a line is how these messages mark a selling point
+_BULLET_RE = re.compile(
+    r"^\s*(?:[•·▪►]\s*|[\u2190-\u21FF\u2600-\u27BF\u2B00-\u2B5F"
+    r"\U0001F000-\U0001FAFF\uFE0F]\s*)")
+_LAUNCH_WORDS = re.compile(
+    r"^\s*(?:introducing|presenting|launching|announcing|new launch)\b\s*", re.I)
+_PHONE_RE = re.compile(r"(?:\+?91[\s-]?)?[6-9]\d{4}[\s-]?\d{5}\b")
+_PRICE_RE = re.compile(
+    r"(?:₹|rs\.?\s*|inr\s*)?([\d][\d.,]*)\s*(lakhs?|lacs?|crores?|cr)\b", re.I)
+_CARPET_RANGE_RE = re.compile(
+    r"([\d][\d,]*)\s*(?:-|–|to)\s*([\d][\d,]*)\s*(?:sq\.?\s*ft|sqft|sq\.?\s*feet)", re.I)
+_CARPET_ONE_RE = re.compile(r"([\d][\d,]*)\s*(?:sq\.?\s*ft|sqft|sq\.?\s*feet)", re.I)
+_TYPE_HINTS = [("office", "Commercial Office"), ("showroom", "Showroom"),
+               ("shop", "Retail Shop"), ("retail", "Retail Shop"),
+               ("warehouse", "Warehouse"), ("plot", "Plot"), ("villa", "Villa"),
+               ("commercial", "Commercial"), ("residential", "Residential")]
+
+
+def _clean_name(line):
+    """'✨ *INTRODUCING VIHANG VENTURA-TOWER 2* ✨' -> 'Vihang Ventura-Tower 2'"""
+    name = _EMOJI.sub(" ", line).strip(" *_-–|:")
+    name = _LAUNCH_WORDS.sub("", name).strip(" *_-–|:")
+    name = re.sub(r"\s{2,}", " ", name).strip(" -–|:*")
+    if name and name.isupper():
+        name = name.title()
+    return name
+
+
+def _price_text(line):
+    """'Launch Price: ₹87.66 Lakhs Onwards' -> '₹87.66 Lakhs onwards'"""
+    m = _PRICE_RE.search(line)
+    if not m:
+        return ""
+    unit = "Cr" if m.group(2).lower().startswith("cr") else "Lakhs"
+    return f"₹{m.group(1).rstrip('.,')} {unit}" + (
+        " onwards" if "onward" in line.lower() else "")
+
+
+def _carpet_text(line):
+    """'350-560 Sq. Ft. Carpet' -> '350-560 sq.ft. carpet'"""
+    m = _CARPET_RANGE_RE.search(line)
+    if m:
+        return f"{m.group(1)}-{m.group(2)} sq.ft. carpet"
+    m = _CARPET_ONE_RE.search(line)
+    return f"{m.group(1)} sq.ft. carpet" if m else ""
+
+
+def _layout_name(blob):
+    """A launch message has no BHK line, so name the layout after the use."""
+    low = (blob or "").lower()
+    if "office" in low:
+        return "Office space"
+    if "shop" in low or "retail" in low:
+        return "Shop"
+    if "showroom" in low:
+        return "Showroom"
+    return "Carpet area"
+
+
+def _fill_from_blurb(d, text):
+    """Fill the gaps a forwarded launch message leaves, and leave tidy portal
+    copy exactly as the headed pass read it."""
+    rows = []
+    for raw in text.splitlines():
+        clean = _LEAD_MARKS.sub("", raw).strip().strip("*").strip()
+        if clean:
+            rows.append((raw.strip(), clean))
+    if not rows:
+        return
+    body = "\n".join(c for _, c in rows)
+
+    if not d["configs"]:
+        price = carpet = ""
+        for _, line in rows:
+            price = price or _price_text(line)
+            carpet = carpet or _carpet_text(line)
+        if price or carpet:
+            d["configs"] = [{"label": _layout_name(body), "carpet": carpet, "price": price}]
+
+    if not d["property_type"]:
+        low = body.lower()
+        for word, label in _TYPE_HINTS:
+            if word in low:
+                d["property_type"] = label
+                break
+
+    if not d["locality"]:
+        for pat in (r"heart of\s+([A-Z][^,.\n]{2,28})",
+                    r"(?:located|situated)\s+(?:at|in)\s+([A-Z][^,.\n]{2,28})"):
+            m = re.search(pat, body)
+            if m:
+                d["locality"] = m.group(1).strip(" -–")
+                break
+
+    if not d["address"]:
+        m = re.search(r"\bAt\s+([A-Z][^,.\n]{2,40}?(?:Station|Road|Circle|Chowk|Junction))",
+                      body)
+        if m:
+            d["address"] = m.group(1).strip()
+
+    if not d["highlights"]:
+        keep = []
+        for raw, line in rows:
+            if not _BULLET_RE.match(raw) or len(line) > 95 or line.endswith(":"):
+                continue
+            if line == d["name"] or line.isupper():  # ALL-CAPS lines are slogans
+                continue
+            if _PHONE_RE.search(line) or _PRICE_RE.search(line) or _CARPET_RANGE_RE.search(line):
+                continue
+            if re.search(r"connectivity|expressway|\bWEH\b|\bmetro\b", line, re.I):
+                continue
+            keep.append(line)
+        d["highlights"] = "\n".join(dict.fromkeys(keep))
+
+    near = [re.sub(r"^At\s+", "", line) for _, line in rows
+            if re.search(r"connectivity|expressway|\bWEH\b|\bmetro\b", line, re.I)
+            and not line.endswith(":") and not _PRICE_RE.search(line)]
+    for line in dict.fromkeys(near):
+        if line.lower() not in (d["connectivity"] or "").lower():
+            d["connectivity"] = f"{d['connectivity']}, {line}".strip(", ")
+
+    for i, (_, line) in enumerate(rows):
+        m = _PHONE_RE.search(line)
+        if not m:
+            continue
+        before = rows[i - 1][1] if i else ""
+        who = before if re.fullmatch(r"[A-Za-z][A-Za-z.'\- ]{2,30}", before or "") else ""
+        note = f"Site contact: {who} {m.group(0).strip()}".strip()
+        if note not in (d["notes"] or ""):
+            d["notes"] = (d["notes"] + "\n" + note).strip()
+        break
+
 
 def parse_listing(text):
-    """Read the pasted description and fill structured fields from it."""
+    """Read the pasted description and fill structured fields from it.
+
+    Two shapes arrive here: tidy portal copy with headings, and the launch
+    message people forward on WhatsApp — an ALL-CAPS title, emoji bullets, one
+    price for the whole project and a phone number at the bottom. That second
+    shape has no headings at all, so whatever the headed pass leaves empty is
+    filled from its bullets afterwards.
+    """
     d = {k: "" for k in TEXT_FIELDS}
     d["configs"] = []
     section = "head"
-    head_done = False
     for raw in text.splitlines():
         line = raw.strip().strip("*").strip()
         if not line:
             continue
         low = line.lower()
+        # an emoji bullet is an item, not a heading — otherwise one line saying
+        # "Excellent WEH Connectivity" would swallow the rest of the message
+        heading = line.endswith(":") or not _BULLET_RE.match(raw.strip())
         m = CFG_RE.match(line)
         if m:
             d["configs"].append({"label": m.group(1).strip(),
                                  "carpet": m.group(2).strip(),
                                  "price": m.group(3).strip()})
             continue
-        if "configuration" in low or "pricing" in low:
+        if heading and ("configuration" in low or "pricing" in low):
             section = "configs"
             continue
-        if "highlight" in low or line.startswith("🏆"):
+        if heading and "highlight" in low:
             section = "highlights"
-            head_done = True
             continue
-        if "interior" in low or "utilities" in low or line.startswith("✨"):
+        if heading and ("interior" in low or "utilities" in low):
             section = "interiors"
             continue
-        if "connectivity" in low or "connected" in low:
+        if heading and ("connectivity" in low or "connected" in low):
             section = "connectivity"
             continue
         if line.startswith("📍") and "loc" in low:
@@ -624,13 +765,9 @@ def parse_listing(text):
             continue
         if section == "head":
             if not d["name"]:
-                parts = [p.strip() for p in line.split(",") if p.strip()]
-                d["name"] = parts[0]
-                if len(parts) > 1:
-                    d["locality"] = parts[-1]
-                head_done = True
+                d["name"], d["locality"] = _split_name(line)
                 continue
-            mb = re.search(r"by\s+(.+?)\.?\s*$", line, re.I)
+            mb = re.search(r"\bby\s+(.+?)\.?\s*$", line, re.I)
             if mb and ("project" in low or "residential" in low or "commercial" in low):
                 d["developer"] = mb.group(1).strip().rstrip(".")
                 d["property_type"] = re.split(r"\s+Project\b", line, flags=re.I)[0].strip()
@@ -641,16 +778,31 @@ def parse_listing(text):
         elif section == "interiors":
             d["interiors"] += line.lstrip("•🔹 ").strip() + "\n"
         elif section == "connectivity":
-            d["connectivity"] = (d["connectivity"] + " " + line).strip()
+            d["connectivity"] = (d["connectivity"] + " " + _LEAD_MARKS.sub("", line)).strip()
+    _fill_from_blurb(d, text)
+    d["tags"] = _make_tags(d, text)
+    return d
+
+
+def _split_name(line):
+    """'Surya Heritage (B), Mira Road (E)' -> name and locality."""
+    clean = _clean_name(line)
+    parts = [p.strip() for p in re.split(r"[,|]", clean) if p.strip()]
+    name = parts[0] if parts else clean
+    locality = parts[-1] if len(parts) > 1 and len(parts[-1]) <= 40 else ""
+    return name, locality
+
+
+def _make_tags(d, text):
     blob = " ".join([d["name"], d["locality"], d["developer"], d["address"], d["connectivity"]])
     words = [w for w in re.findall(r"[A-Za-z]{4,}", blob) if w.lower() not in
              ("project", "premium", "residential", "commercial", "registered", "close")]
-    bhks = sorted({c["label"].lower() for c in d["configs"]})
+    bhks = sorted({c["label"].lower() for c in d["configs"] if c["label"]})
     extra = [k for k in ("vaastu", "elevator", "cctv", "parking", "solar", "earthquake")
              if k in text.lower()]
-    d["tags"] = ", ".join(dict.fromkeys(
-        [d["locality"].lower()] + bhks + [w.lower() for w in words[:8]] + extra))
-    return d
+    return ", ".join(dict.fromkeys(
+        ([d["locality"].lower()] if d["locality"] else []) + bhks
+        + [w.lower() for w in words[:8]] + extra))
 
 
 @app.route("/api/parse", methods=["POST"])

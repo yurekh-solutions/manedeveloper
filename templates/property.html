@@ -9,7 +9,7 @@
     <div class="hero-top">
       <div>
         <h1>{{ d.name }}</h1>
-        <p class="hero-sub">By {{ d.developer }}{% if d.property_type %} · {{ d.property_type }}{% endif %}
+        <p class="hero-sub">{% if d.developer %}By {{ d.developer }}{% endif %}{% if d.property_type %}{{ ' · ' if d.developer else '' }}{{ d.property_type }}{% endif %}
            {% if d.locality %} · {{ d.locality }}{% endif %}</p>
         <div class="hero-links">
           <span class="chip {{ 'live' if d.published else 'draft' }}">{{ 'Live — anyone can open it' if d.published else 'Draft — only you can see it' }}</span>

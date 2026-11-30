@@ -253,7 +253,7 @@ function autofill() {
       });
       document.getElementById('cfgWrap').innerHTML = '';
       (d.configs_list || d.configs || []).forEach(c => addCfg(c.label, c.carpet, c.price));
-      msg.textContent = 'Fields filled — review the details and add photos.';
+      msg.textContent = 'Fields filled — now scroll down and add the photos and the video.';
       document.querySelector('.form-section').scrollIntoView({ behavior: 'smooth' });
     })
     .catch(() => msg.textContent = 'Could not read the text.');

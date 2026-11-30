@@ -28,8 +28,46 @@ Modular Kitchen with Granite Platform & Designer Tiles
 📍 Excellent Connectivity:
 Close to Western Express Highway, Mira Road Station, Renowned Schools, Hospitals, Malls & More."""
 
+# The shape people actually forward on WhatsApp: no headings at all, emoji
+# bullets, one price for the whole project and a number at the bottom.
+LAUNCH = """✨ *INTRODUCING VIHANG VENTURA-TOWER 2* ✨
+Your First Move in Business - A premium commercial address in the heart of Mira Road, designed for businesses that aspire to be ahead.
+
+🏢 Premium Office Spaces | 350-560 Sq. Ft. Carpet
+💰 Launch Price: ₹87.66 Lakhs Onwards*
+🏨 Radisson Group of Hotels – 5-Star Hospitality
+🚇 At Kashigaon Metro Station
+🛣️ Excellent WEH Connectivity
+✨ Vastu Compliant
+🚗 8-Level Podium Parking
+🌆 9th Floor E-Deck - 21,000 Sq. Ft. 15+ Amenities
+🛍️ Dedicated Retail Ecosystem
+
+One address. Multiple advantages. A business opportunity designed for the future.
+
+🔥 MAKE YOUR FIRST MOVE IN BUSINESS.
+MAKE IT VIHANG VENTURA.
+
+📞 Exclusive Preview & Launch Details:
+*Nimbesh Desai*
++91 9967370060"""
+
 
 def main():
+    launch = A.parse_listing(LAUNCH)
+    assert launch["name"] == "Vihang Ventura-Tower 2", launch["name"]
+    assert launch["property_type"] == "Commercial Office", launch["property_type"]
+    assert launch["locality"] == "Mira Road", launch["locality"]
+    assert launch["address"] == "Kashigaon Metro Station", launch["address"]
+    assert launch["configs"] == [{"label": "Office space",
+                                  "carpet": "350-560 sq.ft. carpet",
+                                  "price": "₹87.66 Lakhs onwards"}], launch["configs"]
+    assert "Radisson" in launch["highlights"] and "Vastu Compliant" in launch["highlights"]
+    assert "Nimbesh" not in launch["highlights"], launch["highlights"]
+    assert "Metro Station" in launch["connectivity"] and "WEH" in launch["connectivity"]
+    assert "9967370060" in launch["notes"] and "Nimbesh Desai" in launch["notes"]
+    print("LAUNCH MESSAGE PARSED", flush=True)
+
     d = A.parse_listing(SAMPLE)
     for k in ("name", "locality", "developer", "property_type", "address", "rera"):
         print(f"{k:15}= {d[k]}")
