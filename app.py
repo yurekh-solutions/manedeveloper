@@ -29,11 +29,8 @@ from flask import (Flask, flash, g, jsonify, redirect, render_template,
 from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.utils import secure_filename
 
-DB = "properties.db"
-UPLOAD_DIR = os.path.join("static", "uploads")
 PHOTO_EXT = {".jpg", ".jpeg", ".png", ".webp"}
 VIDEO_EXT = {".mp4", ".webm", ".mov"}
-BRAND_FILE = "brand.json"
 SITE_NAME = "Mane Developers"
 
 app = Flask(__name__)
@@ -43,15 +40,15 @@ app.permanent_session_lifetime = timedelta(days=30)
 
 
 def _secret():
-    path = ".secret_key"
-    if os.path.exists(path):
-        return open(path, "rb").read()
-    key = secrets.token_bytes(32)
-    open(path, "wb").write(key)
-    return key
-
-
-app.secret_key = _secret()
+    path = _stored(".secret_key")
+    try:
+        if os.path.exists(path):
+            return open(path, "rb").read()
+        key = secrets.token_bytes(32)
+        open(path, "wb").write(key)
+        return key
+    except OSError:            # a read-only disk still gets a working session key
+        return secrets.token_bytes(32)
 
 
 def load_dotenv(path=".env"):
@@ -75,11 +72,38 @@ def load_dotenv(path=".env"):
 
 load_dotenv()
 
+# --------------------------------------------------------------- storage ---
+# Everything this app writes — the database, the photos, the videos, the
+# password hash, your business details — sits next to the app by default. A
+# host with a throwaway disk (Render) wipes that on every deploy, so set
+# DATA_DIR to the mounted disk: the files land there and /static/uploads/ is
+# pointed at it, which keeps every link, the PDF brochure and the reels working.
+DATA_DIR = os.environ.get("DATA_DIR", "").strip()
+DATA_DIR = os.path.abspath(DATA_DIR) if DATA_DIR else ""
+
+
+def _stored(name):
+    """A file the app reads and writes: on the disk when one is mounted."""
+    return os.path.join(DATA_DIR, name) if DATA_DIR else name
+
+
+DB = _stored("properties.db")
+UPLOAD_DIR = _stored("uploads") if DATA_DIR else os.path.join("static", "uploads")
+BRAND_FILE = _stored("brand.json")
+
+if DATA_DIR:
+    try:
+        os.makedirs(DATA_DIR, exist_ok=True)
+    except OSError as exc:
+        print("WARNING: DATA_DIR could not be created:", DATA_DIR, exc)
+
+app.secret_key = _secret()
+
 # ------------------------------------------------------------------- auth ---
 # One way in: email + password. The address that owns the desk is set without
 # touching code — env ADMIN_EMAIL, else admin_email.txt, else the default.
 DEFAULT_ADMIN_EMAIL = "admin@manedevelopers.com"
-ADMIN_EMAIL_FILE = "admin_email.txt"
+ADMIN_EMAIL_FILE = _stored("admin_email.txt")
 
 
 def admin_email():
@@ -99,7 +123,7 @@ def admin_email():
 
 DEFAULT_PASSWORD = "Mane@2026"
 ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", DEFAULT_PASSWORD)
-PASSWORD_FILE = ".admin_password"     # set your own on the /password page
+PASSWORD_FILE = _stored(".admin_password")  # set your own on the /password page
 
 
 def stored_password_hash():
@@ -266,7 +290,48 @@ def close_db(_):
         db.close()
 
 
+def _same_dir(a, b):
+    try:
+        return os.path.isdir(a) and os.path.samefile(a, b)
+    except OSError:
+        return False
+
+
+def prepare_storage():
+    """Make the mounted disk the real home of the uploads folder.
+
+    A link at static/uploads means the image tags, the PDF brochure and the
+    reel builder keep reading "uploads/<file>" without knowing about the disk.
+    Without DATA_DIR this does nothing at all.
+    """
+    if not DATA_DIR:
+        return
+    os.makedirs(UPLOAD_DIR, exist_ok=True)
+    link = os.path.join("static", "uploads")
+    if _same_dir(link, UPLOAD_DIR):
+        return
+    if os.path.exists(link):
+        # a real folder left by an earlier run: move its files to the disk first
+        for name in os.listdir(link):
+            src, dst = os.path.join(link, name), os.path.join(UPLOAD_DIR, name)
+            if os.path.isfile(src) and not os.path.exists(dst):
+                shutil.move(src, dst)
+        shutil.rmtree(link, ignore_errors=True)
+    for make in (lambda: os.symlink(UPLOAD_DIR, link),
+                 # windows without developer mode: a junction needs no rights
+                 lambda: subprocess.run(["cmd", "/c", "mklink", "/J", link, UPLOAD_DIR],
+                                        capture_output=True, check=False)):
+        try:
+            make()
+        except OSError:
+            continue
+        if _same_dir(link, UPLOAD_DIR):
+            return
+    print("WARNING: DATA_DIR is set but static/uploads could not be linked to it")
+
+
 def init_db():
+    prepare_storage()
     os.makedirs(UPLOAD_DIR, exist_ok=True)
     db = sqlite3.connect(DB)
     db.execute("""CREATE TABLE IF NOT EXISTS enquiries (
@@ -1736,7 +1801,7 @@ def sitemap():
 
 # ------------------------------------------------------ reel generator -----
 
-REELS_FILE = "reels.json"
+REELS_FILE = _stored("reels.json")
 
 
 def _ffmpeg_exe():
