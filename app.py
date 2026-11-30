@@ -32,6 +32,8 @@ from flask import (Flask, flash, g, jsonify, redirect, render_template,
 from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.utils import secure_filename
 
+import mirror
+
 PHOTO_EXT = {".jpg", ".jpeg", ".png", ".webp"}
 VIDEO_EXT = {".mp4", ".webm", ".mov"}
 SITE_NAME = "Mane Developers"
@@ -413,6 +415,14 @@ def init_db():
                       ("published", "INTEGER DEFAULT 0"), ("owner_id", "INTEGER DEFAULT 1")):
         if col not in cols:
             db.execute(f"ALTER TABLE properties ADD COLUMN {col} {decl}")
+    if db.execute("SELECT COUNT(*) FROM properties").fetchone()[0] == 0:
+        # the host's disk was thrown away: put the saved copy back before
+        # seeding anything, so the links already with buyers work again
+        db.commit()
+        db.close()
+        mirror.restore(DB, UPLOAD_DIR, BRAND_FILE)
+        db = sqlite3.connect(DB)
+        db.row_factory = sqlite3.Row
     if db.execute("SELECT COUNT(*) FROM properties").fetchone()[0] == 0:
         seed(db)
     # every existing listing gets a share link too, drafts included
@@ -1951,7 +1961,8 @@ def health():
     # instance without touching the database or auth. It also says where the
     # data lives, so the disk can be checked from outside: "disk" means the
     # projects and photos survive a restart, "temporary" means they do not.
-    return Response("ok; storage=" + ("disk" if DATA_DIR else "temporary"),
+    return Response("ok; storage=" + ("disk" if DATA_DIR else "temporary")
+                    + "; mirror=" + mirror.status(),
                     mimetype="text/plain")
 
 
@@ -2280,6 +2291,8 @@ def too_large(_):
 
 
 init_db()
+# a background saver keeps the GitHub copy a few seconds behind the desk
+mirror.watch(DB, UPLOAD_DIR, BRAND_FILE)
 
 if __name__ == "__main__":
     app.run(host="127.0.0.1", port=5000, debug=False, use_reloader=True)
