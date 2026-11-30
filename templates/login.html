@@ -21,22 +21,27 @@
 
     {% if error %}<div class="auth-err">{{ error }}</div>{% endif %}
 
-    {% if google_client_id %}
-    <div class="auth-google">
-      <div id="g_id_onload" data-client_id="{{ google_client_id }}"
-           data-callback="googleDone" data-auto_prompt="false"></div>
-      <div class="g_id_signin" data-type="standard" data-size="large"
-           data-width="320" data-text="signin_with" data-shape="pill" data-theme="outline"></div>
-    </div>
-    <div class="auth-or"><span>or use email</span></div>
-    {% endif %}
-
     <form method="post" action="{{ url_for('login_password') }}" class="auth-form">
       <input type="hidden" name="next" value="{{ request.args.get('next', '') }}">
-      <label>Email<input type="email" name="email" required autocomplete="username"
-             placeholder="you@manedevelopers.com" value="{{ admin_email if using_default else '' }}"></label>
-      <label>Password<input type="password" name="password" required autocomplete="current-password"
-             placeholder="••••••••"></label>
+      <label>Email
+        <span class="fieldWrap">
+          {{ icon.icon('mail', 16) }}
+          <input type="email" name="email" required autocomplete="username"
+                 placeholder="you@manedevelopers.com" value="{{ admin_email if using_default else '' }}">
+        </span>
+      </label>
+      <label>Password
+        <span class="fieldWrap hasToggle">
+          {{ icon.icon('lock', 16) }}
+          <input id="pw" type="password" name="password" required autocomplete="current-password"
+                 placeholder="••••••••">
+          <button class="pwToggle" type="button" id="pwToggle" aria-label="Show password"
+                  aria-pressed="false" onclick="togglePw(this)">
+            <span class="pwEyeOn">{{ icon.icon('eye', 18) }}</span>
+            <span class="pwEyeOff">{{ icon.icon('eye-off', 18) }}</span>
+          </button>
+        </span>
+      </label>
       <button class="btn btn-primary btn-block" type="submit">Sign in</button>
     </form>
 
@@ -54,20 +59,16 @@
     <p class="auth-foot">Mane Developers · for our team only</p>
   </div>
 </div>
-
-{% if google_client_id %}
-<script src="https://accounts.google.com/gsi/client" async defer></script>
 <script>
-function googleDone(resp){
-  const f = document.createElement('form');
-  f.method = 'POST'; f.action = '{{ url_for("auth_google") }}';
-  const i = document.createElement('input');
-  i.name = 'credential'; i.value = resp.credential;
-  const n = document.createElement('input');
-  n.name = 'next'; n.value = '{{ request.args.get("next", "")|e }}';
-  f.appendChild(i); f.appendChild(n); document.body.appendChild(f); f.submit();
+function togglePw(btn) {
+  var field = document.getElementById('pw');
+  var show = field.type === 'password';
+  field.type = show ? 'text' : 'password';
+  btn.classList.toggle('on', show);
+  btn.setAttribute('aria-pressed', show ? 'true' : 'false');
+  btn.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+  field.focus();
 }
 </script>
-{% endif %}
 </body>
 </html>

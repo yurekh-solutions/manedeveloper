@@ -382,14 +382,24 @@ legend { font-size: 13px; font-weight: 700; padding: 0 8px; color: var(--brand);
 .auth-sub { color: var(--muted); font-size: 13.5px; margin: 6px 0 20px; }
 .auth-err { background: var(--bad-bg); color: var(--bad); border: 1px solid #f5c6c6;
   border-radius: 10px; padding: 11px 14px; font-size: 13px; margin-bottom: 16px; line-height: 1.5; }
-.auth-google { margin-bottom: 6px; display: flex; justify-content: center; overflow: hidden; }
-.auth-google iframe { max-width: 100% !important; }
-.auth-or { display: flex; align-items: center; gap: 12px; color: var(--muted);
-  font-size: 12px; margin: 18px 0; }
-.auth-or::before, .auth-or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
 .auth-form { display: flex; flex-direction: column; gap: 14px; text-align: left; }
 .auth-form label { font-size: 13px; font-weight: 600; display: flex; flex-direction: column; gap: 6px; }
 .auth-form input { padding: 12px 14px; font-size: 15px; }
+
+/* icon inside the field + show/hide password */
+.auth-form .fieldWrap { position: relative; display: block; }
+.auth-form .fieldWrap > .ic { position: absolute; left: 13px; top: 50%; transform: translateY(-50%);
+  color: var(--muted); pointer-events: none; }
+.auth-form .fieldWrap input { width: 100%; padding-left: 39px; }
+.auth-form .fieldWrap.hasToggle input { padding-right: 46px; }
+.pwToggle { position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+  width: 34px; height: 34px; padding: 0; border: 0; border-radius: 8px; background: transparent;
+  color: var(--muted); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.pwToggle:hover { background: var(--tint); color: var(--brand-deep); }
+.pwToggle:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+.pwToggle .pwEyeOff { display: none; }
+.pwToggle.on .pwEyeOn { display: none; }
+.pwToggle.on .pwEyeOff { display: inline-flex; }
 .auth-foot { color: var(--muted); font-size: 11.5px; margin-top: 22px; letter-spacing: .3px; }
 .auth-hint { background: var(--tint); border: 1px solid var(--line); border-radius: 10px;
   padding: 10px 13px; font-size: 12.5px; color: var(--brand-deep); margin-top: 16px; line-height: 1.6; }
@@ -397,7 +407,7 @@ legend { font-size: 13px; font-weight: 700; padding: 0 8px; color: var(--brand);
   border: 1px solid var(--line); }
 code { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; }
 
-/* settings pages (password, team) */
+/* settings pages (password) */
 .settings { max-width: 720px; }
 .settings-panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
   padding: clamp(18px, 2.6vw, 28px); box-shadow: var(--shadow-sm); margin-bottom: 18px; }
@@ -405,20 +415,6 @@ code { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; }
 .pw-form { display: flex; flex-direction: column; gap: 15px; max-width: 430px; margin-top: 16px; }
 .pw-note { color: var(--muted); font-size: 12.5px; line-height: 1.6; margin-top: 16px; }
 .pw-note code { background: var(--tint); padding: 1px 6px; border-radius: 6px; font-size: 12px; }
-
-/* team */
-.teamRow { display: flex; align-items: center; justify-content: space-between; gap: 16px;
-  border-bottom: 1px solid var(--line); padding: 12px 0; }
-.teamRow:last-child { border-bottom: 0; }
-.teamRow span { font-size: 14.5px; word-break: break-all; }
-.teamRow .btn { padding: 6px 14px; font-size: 12.5px; }
-.teamAdd { display: flex; gap: 10px; margin-top: 18px; }
-.teamAdd input { flex: 1; min-width: 0; padding: 11px 14px; }
-.team-warn { background: #fff6e5; border: 1px solid #f0d9a8; border-radius: var(--radius-sm);
-  padding: 14px 18px; font-size: 14px; color: #7a5a12; margin-bottom: 18px; line-height: 1.6; }
-.team-warn code { background: #fff; border: 1px solid #f0d9a8; padding: 1px 6px;
-  border-radius: 6px; font-size: 12.5px; }
-.team-note { color: var(--muted); font-size: 13px; line-height: 1.7; max-width: 720px; }
 
 /* 404 / empty states */
 .notfound { max-width: 560px; margin: 6vh auto 0; text-align: center; }
@@ -504,7 +500,6 @@ body::before { content: ""; display: block; height: 3px; flex: none;
   .suggest { right: 0; }
   .stats { grid-template-columns: 1fr 1fr; }
   .gallery.big img { height: 150px; }
-  .teamAdd { flex-direction: column; }
   .savebar .btn, .hero-actions { width: 100%; }
   .savebar { flex-direction: column; }
   .share .btn { width: 100%; margin-right: 0; }

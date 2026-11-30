@@ -2,7 +2,7 @@
 """
 Mane Developers — property listing platform (local Python + Flask).
 
-Owner logs in (Google "Sign in with Gmail" and/or email+password) → adds a
+Owner logs in with email+password → adds a
 listing (paste text, the parser fills the fields) → uploads photos / video →
 reviews → publishes → a public listing page gets a shareable link → buyers
 open the link and send enquiries → owner sees enquiries under My Properties.
@@ -76,31 +76,17 @@ def load_dotenv(path=".env"):
 load_dotenv()
 
 # ------------------------------------------------------------------- auth ---
-# Email+password is the main path. Google "Sign in with Gmail" switches itself on
-# the moment a real OAuth Web-app client ID is pasted into google_client_id.txt
-# (or the GOOGLE_CLIENT_ID env var) — no code change, no restart needed.
-def google_client_id():
-    """Return a usable client ID, else '' so the login page stays password-only."""
-    cid = os.environ.get("GOOGLE_CLIENT_ID", "").strip()
-    if not cid and os.path.exists("google_client_id.txt"):
-        cid = open("google_client_id.txt", encoding="utf-8").read().strip()
-    # a placeholder or a half-pasted value would render a button that always errors
-    if cid.endswith(".apps.googleusercontent.com") and " " not in cid and "REPLACE" not in cid.upper():
-        return cid
-    return ""
-
-
-ALLOWED_GOOGLE_DOMAIN = os.environ.get("ALLOWED_GOOGLE_DOMAIN", "manedevelopers.com").strip()
+# One way in: email + password. The address that owns the desk is set without
+# touching code — env ADMIN_EMAIL, else admin_email.txt, else the default.
 DEFAULT_ADMIN_EMAIL = "admin@manedevelopers.com"
 ADMIN_EMAIL_FILE = "admin_email.txt"
 
 
 def admin_email():
-    """The Google account (and admin login) for this desk.
+    """The admin login address for this desk.
 
-    With an External consent screen the signer-in address is your real Gmail,
-    not an @manedevelopers.com one — so it has to be configurable without
-    touching code: env ADMIN_EMAIL, else admin_email.txt, else the default.
+    Configurable without touching code: env ADMIN_EMAIL, else admin_email.txt,
+    else the default.
     """
     mail = os.environ.get("ADMIN_EMAIL", "").strip()
     if not mail and os.path.exists(ADMIN_EMAIL_FILE):
@@ -114,68 +100,6 @@ def admin_email():
 DEFAULT_PASSWORD = "Mane@2026"
 ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", DEFAULT_PASSWORD)
 PASSWORD_FILE = ".admin_password"     # set your own on the /password page
-
-
-ALLOWED_FILE = "allowed_emails.txt"
-PENDING_FILE = "pending_logins.txt"
-
-
-def allowed_google_emails():
-    """Team Google accounts that may sign in — allowed_emails.txt, one per line."""
-    if not os.path.exists(ALLOWED_FILE):
-        return set()
-    with open(ALLOWED_FILE, encoding="utf-8") as fh:
-        return {ln.strip().lower() for ln in fh if ln.strip() and not ln.lstrip().startswith("#")}
-
-
-def save_allowed_emails(mails):
-    mails = sorted({m.strip().lower() for m in mails if "@" in m and " " not in m.strip()})
-    with open(ALLOWED_FILE, "w", encoding="utf-8") as fh:
-        fh.write("\n".join(mails) + ("\n" if mails else ""))
-    return set(mails)
-
-
-def pending_google_emails():
-    """Google accounts that tried to sign in but were not allowed — newest first."""
-    if not os.path.exists(PENDING_FILE):
-        return []
-    out = []
-    with open(PENDING_FILE, encoding="utf-8") as fh:
-        for ln in fh:
-            e = ln.strip().lower()
-            if e and e not in out and e != admin_email():
-                out.append(e)
-    return out[:20]
-
-
-def remember_pending(email):
-    if not email:
-        return
-    keep = [e for e in pending_google_emails() if e != email]
-    with open(PENDING_FILE, "w", encoding="utf-8") as fh:
-        fh.write("\n".join([email] + keep[:19]) + "\n")
-
-
-def allow_any_google():
-    """Open the desk to every Google account. Off unless ALLOW_ANY_GOOGLE=1."""
-    return os.environ.get("ALLOW_ANY_GOOGLE", "").strip().lower() in ("1", "true", "yes", "on")
-
-
-def google_allowed(email, host_domain):
-    """Is this verified Google account allowed on the desk?
-
-    Ways in: open-access is switched on, it is the admin account, it is on the
-    team list, or it belongs to the company Workspace domain (the 'hd' claim —
-    only sent for Workspace accounts).
-    """
-    if not email:
-        return False
-    email = email.lower()
-    if allow_any_google():
-        return True
-    if email == admin_email() or email in allowed_google_emails():
-        return True
-    return bool(ALLOWED_GOOGLE_DOMAIN and (host_domain or "").lower() == ALLOWED_GOOGLE_DOMAIN)
 
 
 def stored_password_hash():
@@ -234,7 +158,6 @@ def login():
     if authed():
         return redirect(url_for("dashboard"))
     return render_template("login.html", error=request.args.get("error", ""),
-                           google_client_id=google_client_id(),
                            admin_email=admin_email(),
                            using_default=not password_is_custom(),
                            # never print a password the owner chose via env vars
@@ -260,40 +183,6 @@ def login_password():
     return redirect(url_for("login", error="Invalid email or password."))
 
 
-@app.route("/auth/google", methods=["POST"])
-def auth_google():
-    if not google_client_id():
-        return redirect(url_for("login", error="Google sign-in is not set up yet."))
-    credential = request.form.get("credential", "")
-    if not credential:
-        return redirect(url_for("login", error=(
-            "Google returned no credential \u2014 the site origin may not be "
-            "authorized yet (or the browser blocked the popup).")))
-    email, host_domain = "", ""
-    try:
-        from google.oauth2 import id_token
-        from google.auth.transport import requests as grequests
-        info = id_token.verify_oauth2_token(credential, grequests.Request(), google_client_id())
-        email = (info.get("email") or "").lower()
-        host_domain = (info.get("hd") or "").lower()
-    except Exception as e:
-        app.logger.exception("Google token verification failed")
-        return redirect(url_for("login", error=(
-            f"Google sign-in failed. Try again. ({type(e).__name__})")))
-    ok = google_allowed(email, host_domain)
-    if not ok:
-        # remember the address so the owner can approve it in one click on /team
-        remember_pending(email)
-        # naming the address makes the setup self-service — no guessing
-        return redirect(url_for("login", error=(
-            f"Google worked, but {email or 'this account'} is not allowed on the desk yet. "
-            "Sign in with the admin password once, then approve it under Team — "
-            "or put it in admin_email.txt (owner) / allowed_emails.txt (team).")))
-    session.permanent = True
-    session["owner"] = {"email": email, "method": "google"}
-    return redirect(safe_next(request.form.get("next")))
-
-
 @app.route("/password", methods=["GET", "POST"])
 @login_required
 def change_password():
@@ -316,33 +205,10 @@ def change_password():
                            admin_email=admin_email())
 
 
-@app.route("/team", methods=["GET", "POST"])
-@login_required
+@app.route("/team")
 def team():
-    if request.method == "POST":
-        act = request.form.get("action")
-        mails = allowed_google_emails()
-        if act in ("add", "approve"):
-            new = (request.form.get("email") or "").strip().lower()
-            if "@" not in new or " " in new:
-                flash("That does not look like an email address.")
-                return redirect(url_for("team"))
-            if new == admin_email():
-                flash("The owner is already allowed.")
-                return redirect(url_for("team"))
-            mails.add(new)
-            save_allowed_emails(mails)
-            pending = [e for e in pending_google_emails() if e != new]
-            open(PENDING_FILE, "w", encoding="utf-8").write("\n".join(pending) + ("\n" if pending else ""))
-            flash(f"{new} can now sign in with Google.")
-        elif act == "remove":
-            mails.discard((request.form.get("email") or "").strip().lower())
-            save_allowed_emails(mails)
-            flash("Team member removed.")
-        return redirect(url_for("team"))
-    return render_template("team.html", members=sorted(allowed_google_emails()),
-                           pending=pending_google_emails(), owner=admin_email(),
-                           open_access=allow_any_google())
+    """Old bookmark — there is no access list to manage any more."""
+    return redirect(url_for("dashboard"))
 
 
 @app.route("/logout")
@@ -564,33 +430,47 @@ def neat(text):
     return _LEAD_MARKS.sub("", text or "").strip()
 
 
+# some phones show an emoji as an empty box or nothing at all in chat text,
+# so anything headed for WhatsApp is cleaned down to plain words
+_EMOJI = re.compile(
+    "[\u2190-\u21FF\u2600-\u27BF\u2B00-\u2B5F\U0001F000-\U0001FAFF\uFE0F\u200D\u20E3]")
+
+
+@app.template_filter("plain")
+def plain(text):
+    """Drop emoji so chat apps never render a blank gap in the message."""
+    out = _EMOJI.sub("", text or "")
+    return re.sub(r"[ \t]{2,}", " ", out).strip()
+
+
 def wa_text(d):
-    """Client-shareable formatted card (WhatsApp-style rich text)."""
-    ln = [f"*🏠 {d['name']}*  —  {d['locality']}", f"_By {d['developer']}_"]
+    """Client-shareable formatted card (WhatsApp-style rich text, no emoji)."""
+    ln = [f"*{plain(d['name'])}*  —  {plain(d['locality'])}",
+          f"_By {plain(d['developer'])}_"]
     if d.get("property_type"):
-        ln.append(f"🏗️ {d['property_type']}")
+        ln.append(plain(d["property_type"]))
     if d.get("address"):
-        ln.append(f"📍 {d['address']}")
+        ln.append(f"Address: {plain(d['address'])}")
     if d.get("rera"):
-        ln.append(f"✅ {d['rera']}")
+        ln.append(f"RERA: {plain(d['rera'])}")
     if d.get("configs_list"):
-        ln.append("\n🛏️ *Sizes & Prices:*")
+        ln.append("\n*Sizes & Prices:*")
         for c in d["configs_list"]:
-            ln.append(f"• {c['label']} – {c['carpet']} – *{c['price']}*")
+            ln.append(f"• {plain(c['label'])} – {plain(c['carpet'])} – *{plain(c['price'])}*")
     if d.get("highlights"):
-        ln.append("\n🏆 *What makes it special:*")
+        ln.append("\n*What makes it special:*")
         for h in d["highlights"].splitlines():
-            if h.strip():
-                ln.append(f"✔️ {neat(h)}")
+            if plain(h):
+                ln.append(f"• {plain(neat(h))}")
     if d.get("interiors"):
-        ln.append("\n✨ *Inside the home:*")
+        ln.append("\n*Inside the home:*")
         for h in d["interiors"].splitlines():
-            if h.strip():
-                ln.append(f"🔹 {h.strip()}")
+            if plain(h):
+                ln.append(f"• {plain(h)}")
     if d.get("connectivity"):
-        ln.append(f"\n📍 *Nearby places and travel:* {d['connectivity']}")
+        ln.append(f"\n*Nearby places and travel:* {plain(d['connectivity'])}")
     if d.get("notes"):
-        ln.append(f"ℹ️ {d['notes']}")
+        ln.append(f"Note: {plain(d['notes'])}")
     return "\n".join(ln)
 
 

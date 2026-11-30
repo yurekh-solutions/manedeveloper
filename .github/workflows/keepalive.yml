@@ -1,10 +1,11 @@
 name: Keep Render awake
 
 # Pings the free-tier service so it does not sleep between visits.
-# Runs every 15 minutes and can also be triggered manually from the Actions tab.
+# Runs every 5 minutes (GitHub's fastest schedule) and can also be triggered
+# manually from the Actions tab.
 on:
   schedule:
-    - cron: "*/15 * * * *"
+    - cron: "*/5 * * * *"
   workflow_dispatch:
 
 jobs:

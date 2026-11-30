@@ -31,7 +31,7 @@ touch properties.db
 echo "==> Environment file"
 if [ ! -f .env ]; then
   cp deploy/env.example .env
-  echo "  NOTE: edit $APP_DIR/.env and set ADMIN_EMAIL, ADMIN_PASSWORD, GOOGLE_CLIENT_ID"
+  echo "  NOTE: edit $APP_DIR/.env and set ADMIN_EMAIL and ADMIN_PASSWORD"
 fi
 
 # systemd + nginx

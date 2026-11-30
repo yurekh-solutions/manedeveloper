@@ -7,15 +7,12 @@ import os
 import app as A
 
 # This test must never touch the owner's live setup (properties.db, .admin_password,
-# admin_email.txt, allowed_emails.txt, .env) — every write goes to a test_ file.
+# admin_email.txt, .env) — every write goes to a test_ file.
 A.DB = "test_auth.db"
 A.PASSWORD_FILE = "test_admin_password"
 A.ADMIN_EMAIL_FILE = "test_admin_email.txt"
-A.ALLOWED_FILE = "test_allowed_emails.txt"
-A.PENDING_FILE = "test_pending_logins.txt"
 ENV_FILE = "test.env"
-for _p in (A.DB, A.PASSWORD_FILE, A.ADMIN_EMAIL_FILE, A.ALLOWED_FILE,
-           A.PENDING_FILE, ENV_FILE):
+for _p in (A.DB, A.PASSWORD_FILE, A.ADMIN_EMAIL_FILE, ENV_FILE):
     if os.path.exists(_p):
         os.remove(_p)
 os.environ.pop("ADMIN_EMAIL", None)
@@ -91,32 +88,25 @@ assert c.post("/login", data={"email": A.admin_email(), "password": "Brokers#202
               follow_redirects=True).status_code == 200
 print("7. 6 wrong tries lock the account for a cool-off, then clears OK")
 
-# 8. Google authorisation rules (External consent screen = real Gmail addresses)
-assert not A.google_allowed("someone@gmail.com", "")          # unknown gmail
-assert A.google_allowed(A.admin_email(), "")                   # the admin account
-assert A.google_allowed("staff@manedevelopers.com", "manedevelopers.com")  # Workspace
-assert not A.google_allowed("x@evil.com", "evil.com")
-assert not A.google_allowed("", "manedevelopers.com")          # no email at all
+# 8. Google sign-in is gone: no button, no route, no access list
+assert not hasattr(A, "google_allowed") and not hasattr(A, "google_client_id")
+c.get("/logout")
+home = c.get("/login").get_data(as_text=True)
+assert "g_id_signin" not in home and "accounts.google.com" not in home
+assert 'id="pwToggle"' in home and "togglePw" in home, "password reveal button missing"
+assert c.post("/auth/google", data={"credential": "x"}).status_code == 404
+print("8. google sign-in removed from the page and the routes OK")
 
+# 8b. a bad admin_email.txt must not hijack the login address
 open(A.ADMIN_EMAIL_FILE, "w", encoding="utf-8").write("brokers.desk99@gmail.com\n")
 assert A.admin_email() == "brokers.desk99@gmail.com"
-assert A.google_allowed("brokers.desk99@gmail.com", "")        # consumer Gmail now works
 os.remove(A.ADMIN_EMAIL_FILE)
 assert A.admin_email() == A.DEFAULT_ADMIN_EMAIL
-
-# a half-written or placeholder address must not hijack the login email
 for junk in ["REPLACE-WITH-YOUR-GMAIL", "no-at-sign", "two words@gmail.com", ""]:
     open(A.ADMIN_EMAIL_FILE, "w", encoding="utf-8").write(junk)
     assert A.admin_email() == A.DEFAULT_ADMIN_EMAIL, junk
 os.remove(A.ADMIN_EMAIL_FILE)
-print("8b. bad admin_email.txt ignored, default kept OK")
-
-open(A.ALLOWED_FILE, "w", encoding="utf-8").write(
-    "# team members allowed on the desk\nSecond.Broker@gmail.com\n\n")
-assert A.allowed_google_emails() == {"second.broker@gmail.com"}
-assert A.google_allowed("second.broker@gmail.com", "")         # case-insensitive
-assert not A.google_allowed("third.broker@gmail.com", "")
-print("8. google allow rules: admin email file + team list + workspace domain OK")
+print("8b. admin_email.txt honoured, junk ignored OK")
 
 # 9. .env is read at startup, and a real env var still beats it
 open(ENV_FILE, "w", encoding="utf-8").write(
@@ -132,56 +122,17 @@ os.remove(ENV_FILE)
 assert A.admin_email() == A.DEFAULT_ADMIN_EMAIL
 print("9. .env loading: quotes, comments, blanks, real-env priority OK")
 
-# 10. Team access page: pending capture, one-click allow, remove, open switch
-for _p in (A.ALLOWED_FILE, A.PENDING_FILE):        # start from a clean slate
-    if os.path.exists(_p):
-        os.remove(_p)
-open(A.ADMIN_EMAIL_FILE, "w", encoding="utf-8").write("owner.sonia@gmail.com\n")
+# 10. the old Team page is gone — it just sends you to the dashboard
 c.get("/logout")
-c.post("/login", data={"email": "owner.sonia@gmail.com", "password": "Brokers#2026!"})
-assert c.get("/team").status_code == 200
-
-A.remember_pending("broker.one@gmail.com")                     # a rejected sign-in
-assert A.pending_google_emails() == ["broker.one@gmail.com"]
-html = c.get("/team").get_data(as_text=True)
-assert "broker.one@gmail.com" in html and "Let them in" in html
-
-r = c.post("/team", data={"action": "approve", "email": "broker.one@gmail.com"},
-           follow_redirects=True).get_data(as_text=True)
-assert "can now sign in with Google" in r
-assert A.google_allowed("broker.one@gmail.com", "")
-assert A.pending_google_emails() == []
-assert A.allowed_google_emails() == {"broker.one@gmail.com"}
-
-c.post("/team", data={"action": "add", "email": "Second.Broker@gmail.com"},
-       follow_redirects=True)                             # drain the flash
-assert A.allowed_google_emails() == {"broker.one@gmail.com", "second.broker@gmail.com"}
-r = c.post("/team", data={"action": "add", "email": "not an email"},
-           follow_redirects=True).get_data(as_text=True)
-assert "does not look like" in r
-r = c.post("/team", data={"action": "add", "email": "owner.sonia@gmail.com"},
-           follow_redirects=True).get_data(as_text=True)
-assert "already allowed" in r
-assert A.allowed_google_emails() == {"broker.one@gmail.com", "second.broker@gmail.com"}
-
-c.post("/team", data={"action": "remove", "email": "second.broker@gmail.com"},
-       follow_redirects=True)
-assert A.allowed_google_emails() == {"broker.one@gmail.com"}
-
-assert not A.google_allowed("random.anyone@gmail.com", "")     # closed by default
-os.environ["ALLOW_ANY_GOOGLE"] = "1"
-assert A.google_allowed("random.anyone@gmail.com", "")
-assert "Anyone with a Google account can get in" in c.get("/team").get_data(as_text=True)
-os.environ.pop("ALLOW_ANY_GOOGLE", None)
-assert not A.google_allowed("random.anyone@gmail.com", "")
-
+c.post("/login", data={"email": A.admin_email(), "password": "Brokers#2026!"})
+r = c.get("/team")
+assert r.status_code == 302 and r.headers["Location"].endswith("/")
 c.get("/logout")
-assert c.get("/team").status_code == 302                       # guests kept out
-print("10. team page: pending list, approve, add/remove, open switch, login guard OK")
+assert c.get("/team").status_code == 302
+print("10. /team now redirects to the dashboard OK")
 
-for _p in (A.ADMIN_EMAIL_FILE, A.ALLOWED_FILE, A.PENDING_FILE):
-    if os.path.exists(_p):
-        os.remove(_p)
+if os.path.exists(A.ADMIN_EMAIL_FILE):
+    os.remove(A.ADMIN_EMAIL_FILE)
 os.remove(A.PASSWORD_FILE)
 os.remove(A.DB)
 print("\nADMIN PASSWORD TESTS PASSED")

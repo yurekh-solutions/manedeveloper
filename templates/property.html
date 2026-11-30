@@ -161,7 +161,7 @@
         {% if reel %}
         {% set wa_num = (brand.whatsapp or '')|replace(' ','')|replace('+','')|replace('-','') %}
         {% set reel_href = url_for('static', filename=reel, _external=True) %}
-        {% set wa_text = copy.instagram_caption ~ "\n\nVideo: " ~ reel_href %}
+        {% set wa_text = (copy.instagram_caption|plain) ~ "\n\nVideo: " ~ reel_href %}
         {% set wa_href = ('https://wa.me/' ~ wa_num ~ '?text=' ~ wa_text|urlencode) if wa_num else ('https://wa.me/?text=' ~ wa_text|urlencode) %}
         <video class="reelPrev" src="{{ url_for('static', filename=reel) }}" controls muted playsinline></video>
         <div class="reelActions">

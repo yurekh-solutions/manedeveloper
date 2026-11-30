@@ -20,11 +20,11 @@ if os.path.exists(A.DB):
 
 SAMPLE = """Surya Heritage (B), Mira Road (E)
 Premium Residential Project by Sunrise Builders.
-📍Location: Kanakia Road, Mira Road, Thane
-✅ MahaRERA Registered – 1234567890
-🛏️ Configuration & Pricing:
+Location: Kanakia Road, Mira Road, Thane
+MahaRERA Registered – 1234567890
+Configuration & Pricing:
 1 BHK – 420 sq.ft. carpet – ₹65 Lakhs
-🏆 Project Highlights:
+Project Highlights:
 Vaastu-Compliant Layouts
 Elevated Parking & CCTV Surveillance"""
 
@@ -188,16 +188,22 @@ def main():
     assert A.neat("✅ Vaastu-Compliant Layouts") == "Vaastu-Compliant Layouts"
     assert A.neat("📍 Location: Kanakia Road") == "Location: Kanakia Road"
     for path in ("/", "/portfolio", f"/property/{pid}", f"/l/{slug}", "/enquiries",
-                 "/analytics", "/new", f"/edit/{pid}", "/brand", "/team", "/password",
+                 "/analytics", "/new", f"/edit/{pid}", "/brand", "/password",
                  "/import-excel"):
         body = c.get(path).get_data(as_text=True)
         assert " free " not in " " + body.lower() + " ", f"'free' found on {path}"
+    # the old Team page is gone
+    assert c.get("/team").status_code == 302
     login_page = A.app.test_client().get("/login").get_data(as_text=True).lower()
     assert " free " not in " " + login_page + " "
     # the buyer's page shows the tick list without the pasted stickers on top
     guest = c2.get(f"/l/{slug}").get_data(as_text=True)
     assert "Vaastu-Compliant Layouts" in guest
     assert "\U0001F3C6" not in guest, "emoji should not reach the tick list"
+    # the WhatsApp card carries the words only — some phones show emoji as a blank gap
+    owner_page = c.get(f"/property/{pid}").get_data(as_text=True)
+    wa_card = re.search(r'<pre id="wa">(.*?)</pre>', owner_page, re.S).group(1)
+    assert not emoji.search(wa_card), f"emoji left in the WhatsApp card: {wa_card}"
 
     # 18. keyword rank still works for owner
     r = c.get("/?q=vaastu")
