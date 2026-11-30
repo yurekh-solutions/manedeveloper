@@ -12,7 +12,7 @@
         <p class="hero-sub">{% if d.developer %}By {{ d.developer }}{% endif %}{% if d.property_type %}{{ ' · ' if d.developer else '' }}{{ d.property_type }}{% endif %}
            {% if d.locality %} · {{ d.locality }}{% endif %}</p>
         <div class="hero-links">
-          <span class="chip {{ 'live' if d.published else 'draft' }}">{{ 'Live — anyone can open it' if d.published else 'Draft — only you can see it' }}</span>
+          <span class="chip {{ 'live' if d.published else 'draft' }}">{{ 'Live — listed for everyone' if d.published else 'Draft — the link works, not listed yet' }}</span>
           {% if d.slug %}
           <a href="{{ url_for('public_listing', slug=d.slug) }}" target="_blank" rel="noopener">{{ icon.icon('external', 15) }} Open the buyer's page</a>
           <button class="btn btn-small" type="button" onclick="copyLink()">{{ icon.icon('copy', 14) }} Copy link</button>

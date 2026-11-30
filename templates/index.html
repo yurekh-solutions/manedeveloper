@@ -1,101 +1,30 @@
 {% extends "base.html" %}
 {% import "_icons.html" as icon %}
 {% block content %}
-<section class="page-hero">
-  <div class="hero-top">
-    <div>
-      <h1>My listings</h1>
-      <p class="hero-sub">Every project you add can be searched. Type a word — “1 bhk”,
-         “mira road”, “vaastu”, a RERA number — and the closest matches come first.</p>
+<section class="page-hero startBox">
+  <h1>Paste the details, get a link</h1>
+  <p class="hero-sub">Whatever you already have — the WhatsApp forward, the brochure line, an Excel
+     row. It gets sorted into fields and turned into a page you can send to a buyer.</p>
+  <form method="post" action="{{ url_for('paste_listing') }}" class="startForm">
+    <textarea name="text" rows="6" required autofocus
+      placeholder="SURYA HERITAGE, Mira Road (E)&#10;Premium residential by Sunrise Builders&#10;1 BHK – 455 sq.ft. – ₹70 Lakhs&#10;2 BHK – 655 sq.ft. – ₹98 Lakhs&#10;MahaRERA 51700051908"></textarea>
+    <div class="startFoot">
+      <button class="btn btn-primary" type="submit">{{ icon.icon('link', 16) }} Make the link</button>
+      <a class="startAlt" href="{{ url_for('new_listing') }}">or fill the form yourself</a>
+      <a class="startAlt" href="{{ url_for('import_excel') }}">{{ icon.icon('sheet', 15) }} From an Excel sheet</a>
     </div>
-    <div class="hero-actions">
-      <a class="btn btn-primary" href="{{ url_for('new_listing') }}">{{ icon.icon('plus', 16) }} Add a project</a>
-      <a class="btn" href="{{ url_for('import_excel') }}">{{ icon.icon('sheet', 16) }} Add from an Excel sheet</a>
-    </div>
-  </div>
-
-  <div class="searchwrap">
-    <form method="get" action="{{ url_for('dashboard') }}">
-      {{ icon.icon('search', 17) }}
-      <input id="q" name="q" type="text" autocomplete="off"
-             placeholder="Search — 1 BHK, Kanakia Road, elevator, 51700051908…"
-             value="{{ query }}">
-      <button class="btn btn-primary" type="submit">Search</button>
-    </form>
-    <div id="suggest" class="suggest hidden"></div>
-  </div>
+  </form>
 </section>
 
-<section class="flow" aria-label="How this desk works">
-  <ol class="flowSteps">
-    <li class="flowStep"><span class="flowNo">1</span><b>Add a project</b>
-      <span class="flowVal">{{ flow.projects }} saved</span></li>
-    <li class="flowStep"><span class="flowNo">2</span><b>Make it live</b>
-      <span class="flowVal">{{ flow.live }} live{% if flow.drafts %} · {{ flow.drafts }} still draft{% endif %}</span></li>
-    <li class="flowStep"><span class="flowNo">3</span><b>Send the link</b>
-      <span class="flowVal">{{ flow.channels or 'no enquiry from a link yet' }}</span></li>
-    <li class="flowStep"><span class="flowNo">4</span><b>The buyer enquires</b>
-      <span class="flowVal">{{ flow.enquiries }} in the inbox{% if flow.new %} · {{ flow.new }} not called{% endif %}</span></li>
-    <li class="flowStep"><span class="flowNo">5</span><b>Your phone rings</b>
-      <span class="flowVal">{% if flow.alerts %}<i class="flowDot on"></i>on{% else %}<i class="flowDot off"></i>not set up{% endif %}</span></li>
-  </ol>
-  <p class="flowFoot">{{ icon.icon('copy', 14) }}<span>A copy of every project and enquiry is kept
-    safely: {% if flow.copies %}<b>on</b>{% else %}<b>not set up yet</b>{% endif %}</span></p>
-</section>
-
-{% if stale.count %}
-<section class="staleWatch">
-  <h2>{{ icon.icon('alert', 16) }} Needs your attention <span class="count">{{ stale.count }}</span></h2>
-  <div class="staleGrid">
-    {% if stale.drafts %}
-    <div class="staleCol">
-      <h3>Drafts left sitting</h3>
-      <p class="hint small">Added a week ago or more and still not public.</p>
-      {% for s in stale.drafts %}
-      <a href="{{ url_for('property_detail', pid=s.id) }}">{{ s.name }}
-         <span class="when">{{ s.age }} days</span></a>
-      {% endfor %}
-    </div>
-    {% endif %}
-    {% if stale.waiting %}
-    <div class="staleCol">
-      <h3>Enquiries not called yet</h3>
-      <p class="hint small">Marked “New” for over three days.</p>
-      {% for e in stale.waiting %}
-      <a href="{{ url_for('enquiries') }}?q={{ e.phone }}">{{ e.name }} · {{ e.pname or 'a listing' }}
-         <span class="when">{{ e.created_at[:10] }}</span></a>
-      {% endfor %}
-    </div>
-    {% endif %}
-    {% if stale.overdue %}
-    <div class="staleCol">
-      <h3>Follow-up due</h3>
-      <p class="hint small">The date you set has passed.</p>
-      {% for e in stale.overdue %}
-      <a href="{{ url_for('enquiries') }}?q={{ e.phone }}">{{ e.name }} · {{ e.pname or 'a listing' }}
-         <span class="when">due {{ e.follow_up }}</span></a>
-      {% endfor %}
-    </div>
-    {% endif %}
-    {% if stale.quiet %}
-    <div class="staleCol">
-      <h3>Live but nobody asked</h3>
-      <p class="hint small">Public for two weeks with no enquiry. Share the link again.</p>
-      {% for s in stale.quiet %}
-      <a href="{{ url_for('property_detail', pid=s.id) }}">{{ s.name }}
-         <span class="when">{{ s.age }} days</span></a>
-      {% endfor %}
-    </div>
-    {% endif %}
-  </div>
-</section>
-{% endif %}
-
-<div class="stats">
-  <div class="stat"><b>{{ total }}</b><span>Projects</span></div>
-  <div class="stat"><b>{{ all | selectattr('published') | list | length }}</b><span>Live</span></div>
-  <div class="stat"><b>{{ all | rejectattr('published') | list | length }}</b><span>Drafts</span></div>
-  <div class="stat"><b>{{ all | sum(attribute='enq') }}</b><span>Enquiries</span></div>
+<div class="listHead">
+  <h2>Your links</h2>
+  <form class="miniSearch" method="get" action="{{ url_for('dashboard') }}">
+    {{ icon.icon('search', 15) }}
+    <input id="q" name="q" type="text" autocomplete="off" value="{{ query }}"
+           placeholder="Find — 1 BHK, a road, a RERA number">
+  </form>
+  <a class="linkQuiet" href="{{ url_for('analytics') }}">{{ icon.icon('chart', 15) }} Numbers</a>
+  <div id="suggest" class="suggest hidden"></div>
 </div>
 
 {% set items = results if query else all %}
@@ -147,7 +76,6 @@
 </section>
 {% else %}
 <section class="results">
-  <h2>All projects <span class="count">{{ total }}</span></h2>
   <div class="grid">
     {% for d in all %}
     <div class="cardwrap">
@@ -167,7 +95,7 @@
             {% for c in d.configs_list %}<span class="chip">{{ c.label }} · {{ c.price }}</span>{% endfor %}
           </div>
           <p class="matched">{{ icon.icon('inbox', 14) }} {{ d.enq }} buyer{{ '' if d.enq == 1 else 's' }} asked
-             {% if not d.published %}· only you can see it yet{% endif %}</p>
+             {% if not d.published %}· not listed on the public page yet{% endif %}</p>
         </div>
       </a>
       {% if d.slug %}
@@ -200,7 +128,7 @@
 </div>
 </form>
 {% else %}
-<p class="empty">Nothing here yet. Add your first project, or import the Excel sheet you already keep.</p>
+<p class="empty">Nothing here yet. Paste a project above and its link appears in this list.</p>
 {% endif %}
 
 <script>

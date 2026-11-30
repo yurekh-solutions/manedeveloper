@@ -23,7 +23,7 @@
         <a class="btn" href="{{ url_for('public_listing', slug=d.slug) }}" target="_blank">{{ icon.icon('external', 15) }} {{ 'See the buyer\'s page' if d.published else 'See the preview' }}</a>
         {% endif %}
         {% if d and not d.published %}
-        <span class="chip draft">Draft — the link is a private preview, not public</span>
+        <span class="chip draft">Draft — the link works, but this project is not listed yet</span>
         {% endif %}
       </div>
     </div>
@@ -71,7 +71,7 @@
     <h2>{{ icon.icon('copy', 18) }} Or paste the description you already have</h2>
     <p class="hint">Text from WhatsApp or a property portal — sizes, prices, highlights and so on.
        We read it and fill the fields below.</p>
-    <textarea id="paste" rows="7" placeholder="Paste the full property description here…"></textarea>
+    <textarea id="paste" rows="7" placeholder="Paste the full property description here…">{{ prefill if not d }}</textarea>
     <div class="paste-actions">
       <button type="button" class="btn btn-primary" onclick="autofill()">Fill the form for me</button>
       <span id="fillmsg" class="small"></span>

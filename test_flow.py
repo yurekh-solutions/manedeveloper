@@ -54,7 +54,7 @@ def main():
     r = c.get("/")
     assert r.status_code == 200
     html = r.get_data(as_text=True)
-    assert "My listings" in html, "dashboard heading changed"
+    assert "Paste the details, get a link" in html, "the front door is the one box"
     assert "<svg" in html, "icons should be inline svg"
 
     # 2. create listing: paste text → autofill API fills fields
@@ -315,15 +315,53 @@ def main():
         "the buyer list is for the owner only"
     print("  one message lined up for many buyers, owner only")
 
-    # 23. the desk says what is going on: five steps, with today's numbers
-    _page = c.get("/").get_data(as_text=True)
-    assert 'class="flow"' in _page, "the dashboard needs the five-step strip"
+    # 23. the numbers sit behind the front door, on the Reports page
+    _page = c.get("/analytics").get_data(as_text=True)
+    assert 'class="flow"' in _page, "the five-step strip belongs on Reports now"
     for _step in ("Add a project", "Make it live", "Send the link",
                   "The buyer enquires", "Your phone rings"):
         assert _step in _page, _step
     assert "in the inbox" in _page and "kept" in _page
     assert "not set up" in _page, "a switched-off step has to say so plainly"
-    print("  the five steps are on the desk, with numbers and an off marker")
+    print("  the five steps live on Reports, with numbers and an off marker")
+
+    # 24. the front door: paste the details, press once, a link comes back
+    _page = c.get("/").get_data(as_text=True)
+    assert 'class="startForm"' in _page and "Make the link" in _page
+    assert 'class="flow"' not in _page, "the front door is one box, not a panel of numbers"
+    assert 'id="q"' in _page, "the finder still has to be there"
+    assert "Numbers" in _page and "/analytics" in _page
+
+    _r = c.post("/paste", data={"text": "GREEN VALLEY, Bhiwandi\n2 BHK – 520 sq ft – ₹48 Lakhs\n"
+                                         "MahaRERA P51700099887"})
+    assert _r.status_code == 302, _r.status_code
+    _loc = _r.headers["Location"]
+    assert "/property/" in _loc, _loc
+    _new = int(_loc.split("/property/")[1])
+    _con = sqlite3.connect(A.DB)
+    _row = _con.execute("SELECT name, slug, published, configs FROM properties WHERE id=?",
+                        (_new,)).fetchone()
+    _con.close()
+    assert _row and _row[0].lower().startswith("green valley"), _row
+    assert _row[1], "no link means the whole point was missed"
+    assert not _row[2], "a paste lands as a draft — the owner makes it live"
+    assert "48" in (_row[3] or "") or "520" in (_row[3] or ""), _row[3]
+    _detail = c.get(_loc).get_data(as_text=True)
+    assert "/l/" + _row[1] in _detail, "the page that follows carries the link"
+
+    # pasting the same project again opens the one already there, not a twin
+    _again = c.post("/paste", data={"text": "GREEN VALLEY, Bhiwandi\n2 BHK – 520 sq ft – ₹48 Lakhs"})
+    assert _again.headers["Location"].endswith("/property/%d" % _new), _again.headers
+    _con = sqlite3.connect(A.DB)
+    assert _con.execute("SELECT COUNT(*) FROM properties WHERE lower(name)='green valley'"
+                        ).fetchone()[0] == 1, "the paste made a duplicate link"
+    _con.close()
+
+    # an empty or unreadable paste goes back to the box without making anything
+    _before = c.get("/").get_data(as_text=True).count('class="cardwrap"')
+    c.post("/paste", data={"text": "   "}, follow_redirects=True)
+    assert c.get("/").get_data(as_text=True).count('class="cardwrap"') == _before
+    print("  paste once, get a link; the same paste twice does not make a twin")
 
     print("ALL FLOW STEPS PASSED")
     print("  login  create+autofill  publish  duplicate guard  QR  brochure")

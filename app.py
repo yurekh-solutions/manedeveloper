@@ -1354,9 +1354,51 @@ def dashboard():
     for item in all_items:
         item["enq"] = enquiry_count(item["id"])
     return render_template("index.html", query=query, results=results,
-                           all=all_items, total=len(rows),
-                           stale=stale_watch(all_items, get_db()),
-                           flow=desk_flow(all_items, get_db()))
+                           all=all_items, total=len(rows))
+
+
+@app.route("/paste", methods=["POST"])
+@login_required
+def paste_listing():
+    """One box, one press: read the pasted details, save them, hand back a link.
+
+    This is the whole point of the desk — somebody arrives with the text they
+    already have (a WhatsApp forward, a brochure, an Excel row) and leaves
+    with a link. Photos and the live switch wait on the next page, so nothing
+    else is asked here.
+    """
+    text = (request.form.get("text") or "").strip()
+    if len(text) < 8:
+        flash("Paste the project details first — two lines are enough.")
+        return redirect(url_for("dashboard"))
+    d = parse_listing(text)
+    name = (d.get("name") or "").strip()
+    if not name:
+        # nothing that reads as a name; the text goes back with them so the
+        # paste is not lost and the form can fill the rest
+        flash("Could not pick out a project name from that — type it in the form below.")
+        return redirect(url_for("new_listing", text=text))
+    db = get_db()
+    same = db.execute("SELECT id, name FROM properties WHERE lower(name)=?",
+                      (name.lower(),)).fetchone()
+    if same:
+        # the same project pasted twice would mean two links for one project
+        flash("“%s” is already here — opened it." % same["name"])
+        return redirect(url_for("property_detail", pid=same["id"]))
+    cur = db.execute(
+        """INSERT INTO properties (name, developer, property_type, locality,
+           address, city, rera, configs, highlights, interiors, connectivity, tags,
+           notes, media, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+        (name, d["developer"], d["property_type"], d["locality"], d["address"], d["city"],
+         d["rera"], json.dumps(d["configs"], ensure_ascii=False), d["highlights"],
+         d["interiors"], d["connectivity"], d["tags"], d["notes"], "[]",
+         datetime.now().isoformat(timespec="seconds")),
+    )
+    pid = cur.lastrowid
+    db.execute("UPDATE properties SET slug=? WHERE id=?", (make_slug(name), pid))
+    db.commit()
+    flash("Link ready. Add photos if you have them, then make it live.")
+    return redirect(url_for("property_detail", pid=pid))
 
 
 @app.route("/api/suggest")
@@ -1430,7 +1472,7 @@ def new_listing():
         db.commit()
         flash("Saved — share link is ready." + (" Listing is live." if f.get("action") == "publish" else ""))
         return redirect(url_for("property_detail", pid=pid))
-    return render_template("form.html", d=None)
+    return render_template("form.html", d=None, prefill=request.args.get("text", ""))
 
 
 @app.route("/edit/<int:pid>", methods=["GET", "POST"])
@@ -1980,7 +2022,10 @@ def analytics():
         by_stage=stage_rows, stage_max=max([r[1] for r in stage_rows] or [0]),
         top=top, live=len(live), drafts=len(props) - len(live),
         photos=sum(1 for p in props for m in p["media_list"] if m.get("kind") == "photo"),
-        quiet=[p for p in live if not p["enq"]])
+        quiet=[p for p in live if not p["enq"]],
+        # the desk's own reading of itself lives here now, one click from the
+        # front door, so the page where a link is made stays a single box
+        flow=desk_flow(props, db), stale=stale_watch(props, db))
 
 
 # --------------------------------------------------------------- SEO -------

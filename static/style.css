@@ -638,6 +638,42 @@ body::before { content: ""; display: block; height: 3px; flex: none;
 .navDrop a:hover { background: var(--tint); color: var(--brand); text-decoration: none; }
 @media (min-width: 861px) { nav { overflow: visible; } }
 
+/* ------------- the one box that matters: paste, press, get a link ------- */
+.startForm textarea { width: 100%; min-height: 148px; resize: vertical; margin-top: 18px;
+  padding: 14px 16px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, .2);
+  background: rgba(255, 255, 255, .97); color: var(--ink); outline: none;
+  font: 400 14.5px/1.65 "Inter", system-ui, sans-serif; }
+.startForm textarea::placeholder { color: #8b95a3; }
+.startForm textarea:focus { box-shadow: 0 0 0 4px rgba(255, 255, 255, .2); }
+.startFoot { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-top: 14px; }
+.startFoot .btn-primary { background: #fff; border-color: #fff; color: var(--brand-deep); }
+.startFoot .btn-primary:hover { background: var(--tint-2); border-color: var(--tint-2); }
+.startAlt { color: #cfe0ee; font-size: 13.5px; text-decoration: none;
+  display: inline-flex; align-items: center; gap: 6px; }
+.startAlt:hover { color: #fff; text-decoration: underline; }
+
+/* the list of links, with the finder folded into its heading */
+.listHead { display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+  margin: 0 0 16px; position: relative; }
+.listHead h2 { font-size: 20px; margin: 0; }
+.miniSearch { display: flex; align-items: center; gap: 8px; margin-left: auto;
+  background: var(--surface); border: 1px solid var(--line-strong); border-radius: 10px;
+  padding: 8px 12px; }
+.miniSearch svg { flex: none; color: var(--muted); }
+.miniSearch input { border: 0; outline: none; background: none; padding: 0; color: var(--ink);
+  font-size: 14px; width: min(50vw, 330px); }
+.listHead .suggest { top: calc(100% + 6px); left: auto; right: 0; width: min(340px, 100%); }
+.linkQuiet { display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px;
+  font-weight: 600; color: var(--brand); text-decoration: none; }
+.linkQuiet:hover { text-decoration: underline; }
+@media (max-width: 700px) {
+  /* on a phone the finder takes its own row, so neither it nor the heading is squeezed */
+  .listHead h2 { flex: 1 1 auto; }
+  .listHead .linkQuiet { order: 2; margin-left: auto; }
+  .listHead .miniSearch { order: 3; flex: 1 1 100%; margin-left: 0; }
+  .miniSearch input { width: 100%; }
+}
+
 /* ------------- the five steps of the desk, at a glance ------------- */
 .flow { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
   padding: 15px 18px 12px; margin-bottom: 20px; box-shadow: var(--shadow-sm); }
