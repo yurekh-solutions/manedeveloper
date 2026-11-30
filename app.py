@@ -2248,7 +2248,6 @@ def inject_brand():
     b = load_brand()
     return {"brand": b, "site_name": SITE_NAME,
             "max_upload_mb": MAX_UPLOAD_MB, "photo_limit_mb": 1,
-            "storage_ok": bool(DATA_DIR),
             "seo": {"title": SITE_NAME + " · Property Desk",
                     "description": b.get("tagline", ""),
                     "image": "", "url": "", "type": "website"}}
