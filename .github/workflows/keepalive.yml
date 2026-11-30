@@ -1,27 +1,37 @@
 name: Keep Render awake
 
-# Pings the free-tier service so it does not sleep between visits.
-# Runs every 5 minutes (GitHub's fastest schedule) and can also be triggered
-# manually from the Actions tab.
+# Render's free tier sleeps after ~15 minutes with no traffic. GitHub's scheduled
+# runs are best-effort and can start 10+ minutes late, which left gaps long enough
+# for the instance to doze off. So each run now keeps pinging for a few minutes
+# instead of firing once: the app stays warm almost continuously.
 on:
   schedule:
     - cron: "*/5 * * * *"
   workflow_dispatch:
 
+# never let two keep-alive jobs pile up on top of each other
+concurrency:
+  group: keepalive
+  cancel-in-progress: false
+
 jobs:
   ping:
     runs-on: ubuntu-latest
+    timeout-minutes: 9
     steps:
-      - name: Hit /health
+      - name: Ping /health about once a minute
         env:
           URL: https://manedeveloper.onrender.com/health
         run: |
-          # jitter so requests are not all at the exact same second
-          sleep $((RANDOM % 60))
-          code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 30 "$URL")
-          echo "GET $URL -> HTTP $code"
-          if [ "$code" = "000" ]; then
-            echo "network/timeout error"
+          last=""
+          for i in 1 2 3 4 5; do
+            # || true keeps a curl timeout from killing the whole run early
+            last=$(curl -s -o /dev/null -w "%{http_code}" --max-time 60 "$URL" || true)
+            echo "$(date -u +%H:%M:%S) ping $i -> HTTP $last"
+            if [ "$i" -lt 5 ]; then sleep 55; fi
+          done
+          # 000 means the request never got through (runner network), so flag it
+          if [ "$last" = "000" ]; then
+            echo "last ping did not reach the service"
             exit 1
           fi
-          exit 0
