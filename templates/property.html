@@ -104,11 +104,30 @@
     <aside>
       <div class="panel share">
         <h2>{{ icon.icon('chat', 18) }} Message to send a buyer</h2>
-        <p class="hint">Already formatted — paste it straight into WhatsApp.</p>
-        <pre id="wa">{{ wa }}</pre>
+        <p class="hint">Already formatted, with this project's link at the end — copy it and
+           paste it straight into WhatsApp.</p>
+        {% set photos = d.media_list|selectattr('kind', 'equalto', 'photo')|list %}
+        {% set shareUrl = url_for('public_listing', slug=d.slug, src='whatsapp', _external=True) if d.slug else '' %}
+        {% set waFull = (wa ~ '\n\n' ~ shareUrl) if shareUrl else wa %}
+        <pre id="wa">{{ waFull }}</pre>
         <button class="btn btn-primary" onclick="copyWa()">{{ icon.icon('copy', 15) }} Copy message</button>
         <a class="btn btn-wa" id="waShare" target="_blank" rel="noopener">Open in WhatsApp</a>
         <span id="copied" class="copied hidden">Copied</span>
+
+        {% if photos %}
+        <div class="waPhotos">
+          <p class="hint small">Photos stay files — they cannot ride inside the text. Save them here,
+             then attach them in the chat. The link on its own already shows the first photo as a preview.</p>
+          <div class="waShots">
+            {% for m in photos[:6] %}
+            <a href="{{ url_for('static', filename=m.path) }}" download title="Save this photo">
+              <img src="{{ url_for('static', filename=m.path) }}" alt="{{ d.name }} photo {{ loop.index }}" loading="lazy"></a>
+            {% endfor %}
+            {% if photos|length > 6 %}<span class="waMore">+{{ photos|length - 6 }} more</span>{% endif %}
+          </div>
+          <button class="btn" type="button" onclick="saveAllPhotos(this)">{{ icon.icon('download', 15) }} Save all {{ photos|length }} photos</button>
+        </div>
+        {% endif %}
       </div>
 
       {% if d.slug %}
@@ -209,10 +228,28 @@
 </div>
 
 <script>
-const waText = {{ wa|tojson }};
+const waText = {{ waFull|tojson }};
 const publicUrl = {{ (url_for('public_listing', slug=d.slug, _external=True) if d.slug else '')|tojson }};
 function copyWa() {
   navigator.clipboard.writeText(waText).then(() => flash('copied'));
+}
+
+// WhatsApp takes one file per pick, so the photos are saved to Downloads and
+// picked from there; Chrome asks once whether several downloads are allowed
+function saveAllPhotos(btn) {
+  const shots = [...document.querySelectorAll('.waShots a')];
+  const label = btn.textContent;
+  btn.disabled = true;
+  shots.forEach((a, i) => setTimeout(() => {
+    const t = document.createElement('a');
+    t.href = a.href; t.download = '';
+    document.body.appendChild(t); t.click(); t.remove();
+    if (i === shots.length - 1) {
+      btn.disabled = false;
+      btn.textContent = 'Saved — now attach them in WhatsApp';
+      setTimeout(() => btn.textContent = label, 2600);
+    }
+  }, i * 550));
 }
 function copyField(btn) {
   const ta = btn.parentElement.querySelector('textarea');
@@ -242,6 +279,6 @@ function flash(id) {
   setTimeout(() => el.classList.add('hidden'), 1600);
 }
 document.getElementById('waShare').href =
-  'https://wa.me/?text=' + encodeURIComponent(waText + (publicUrl ? '\n\n' + publicUrl : ''));
+  'https://wa.me/?text=' + encodeURIComponent(waText);
 </script>
 {% endblock %}

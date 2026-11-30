@@ -204,6 +204,8 @@ def main():
     owner_page = c.get(f"/property/{pid}").get_data(as_text=True)
     wa_card = re.search(r'<pre id="wa">(.*?)</pre>', owner_page, re.S).group(1)
     assert not emoji.search(wa_card), f"emoji left in the WhatsApp card: {wa_card}"
+    # the copyable message ends with the tracked link, so pasting it is enough
+    assert f"/l/{slug}?src=whatsapp" in wa_card, "share card should carry the project link"
 
     # 18. keyword rank still works for owner
     r = c.get("/?q=vaastu")
