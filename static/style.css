@@ -622,6 +622,26 @@ body::before { content: ""; display: block; height: 3px; flex: none;
 .navDrop a:hover { background: var(--tint); color: var(--brand); text-decoration: none; }
 @media (min-width: 861px) { nav { overflow: visible; } }
 
+/* ------------- the five steps of the desk, at a glance ------------- */
+.flow { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 15px 18px 12px; margin-bottom: 20px; box-shadow: var(--shadow-sm); }
+.flowSteps { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px 18px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 156px), 1fr)); }
+.flowStep { position: relative; padding-left: 30px; min-width: 0; }
+.flowNo { position: absolute; left: 0; top: 1px; width: 21px; height: 21px; border-radius: 50%;
+  background: var(--tint); color: var(--brand-deep); text-align: center;
+  font: 700 11.5px/21px "Inter", system-ui, sans-serif; }
+.flowStep b { display: block; font: 700 13.5px/1.35 "Inter", system-ui, sans-serif; color: var(--ink); }
+.flowVal { display: block; color: var(--muted); font-size: 12.5px; line-height: 1.45; }
+.flowDot { display: inline-block; width: 7px; height: 7px; border-radius: 50%;
+  margin-right: 6px; vertical-align: 1px; }
+.flowDot.on { background: var(--ok); }
+.flowDot.off { background: var(--bad); }
+.flowFoot { display: flex; align-items: flex-start; gap: 7px; color: var(--muted);
+  font-size: 12.5px; margin: 13px 0 0; padding-top: 11px; border-top: 1px solid var(--line); }
+.flowFoot svg { flex: none; color: var(--brand); margin-top: 1px; }
+.flowFoot b { color: var(--ink); font-weight: 600; }
+
 /* ===================== needs your attention ===================== */
 .staleWatch { background: var(--surface); border: 1px solid #f0d9a8; border-radius: var(--radius);
   padding: 18px 22px; margin-bottom: 22px; box-shadow: var(--shadow-sm); }

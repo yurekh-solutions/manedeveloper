@@ -1313,6 +1313,34 @@ def stale_watch(items, db):
             "waiting": waiting, "count": len(drafts) + len(quiet) + len(overdue) + len(waiting)}
 
 
+def desk_flow(items, db):
+    """The five steps of the desk, with today's numbers under each one.
+
+    So a single glance answers "what is going on": what was added, what is
+    live, which way buyers came in, what is waiting to be called, and whether
+    the phone alert and the saved copy are switched on at all.
+    """
+    live = sum(1 for d in items if d.get("published"))
+    by_source = {}
+    for source, count in db.execute("SELECT source, COUNT(*) FROM enquiries GROUP BY source"):
+        by_source[source or ENQ_DEFAULT_SOURCE] = count
+    # where the buyers actually came from, biggest channel first; a walk-in
+    # did not come through a link, so it is not listed here
+    channels = [(ENQ_SOURCES.get(k, "Other"), n) for k, n in
+                sorted(by_source.items(), key=lambda kv: -kv[1]) if k in ENQ_SOURCES
+                and k != "walkin"]
+    return {
+        "projects": len(items),
+        "live": live,
+        "drafts": len(items) - live,
+        "channels": " · ".join("%s %d" % (label, n) for label, n in channels[:3]),
+        "enquiries": db.execute("SELECT COUNT(*) FROM enquiries").fetchone()[0],
+        "new": db.execute("SELECT COUNT(*) FROM enquiries WHERE stage='New'").fetchone()[0],
+        "alerts": notify.on(),
+        "copies": mirror.on(),
+    }
+
+
 # ------------------------------------------------------------------ routes --
 
 @app.route("/")
@@ -1326,7 +1354,8 @@ def dashboard():
         item["enq"] = enquiry_count(item["id"])
     return render_template("index.html", query=query, results=results,
                            all=all_items, total=len(rows),
-                           stale=stale_watch(all_items, get_db()))
+                           stale=stale_watch(all_items, get_db()),
+                           flow=desk_flow(all_items, get_db()))
 
 
 @app.route("/api/suggest")

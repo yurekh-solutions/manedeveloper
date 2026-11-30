@@ -26,6 +26,23 @@
   </div>
 </section>
 
+<section class="flow" aria-label="How this desk works">
+  <ol class="flowSteps">
+    <li class="flowStep"><span class="flowNo">1</span><b>Add a project</b>
+      <span class="flowVal">{{ flow.projects }} saved</span></li>
+    <li class="flowStep"><span class="flowNo">2</span><b>Make it live</b>
+      <span class="flowVal">{{ flow.live }} live{% if flow.drafts %} · {{ flow.drafts }} still draft{% endif %}</span></li>
+    <li class="flowStep"><span class="flowNo">3</span><b>Send the link</b>
+      <span class="flowVal">{{ flow.channels or 'no enquiry from a link yet' }}</span></li>
+    <li class="flowStep"><span class="flowNo">4</span><b>The buyer enquires</b>
+      <span class="flowVal">{{ flow.enquiries }} in the inbox{% if flow.new %} · {{ flow.new }} not called{% endif %}</span></li>
+    <li class="flowStep"><span class="flowNo">5</span><b>Your phone rings</b>
+      <span class="flowVal">{% if flow.alerts %}<i class="flowDot on"></i>on{% else %}<i class="flowDot off"></i>not set up{% endif %}</span></li>
+  </ol>
+  <p class="flowFoot">{{ icon.icon('copy', 14) }}<span>A copy of every project and enquiry is kept
+    safely: {% if flow.copies %}<b>on</b>{% else %}<b>not set up yet</b>{% endif %}</span></p>
+</section>
+
 {% if stale.count %}
 <section class="staleWatch">
   <h2>{{ icon.icon('alert', 16) }} Needs your attention <span class="count">{{ stale.count }}</span></h2>

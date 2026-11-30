@@ -315,6 +315,16 @@ def main():
         "the buyer list is for the owner only"
     print("  one message lined up for many buyers, owner only")
 
+    # 23. the desk says what is going on: five steps, with today's numbers
+    _page = c.get("/").get_data(as_text=True)
+    assert 'class="flow"' in _page, "the dashboard needs the five-step strip"
+    for _step in ("Add a project", "Make it live", "Send the link",
+                  "The buyer enquires", "Your phone rings"):
+        assert _step in _page, _step
+    assert "in the inbox" in _page and "kept" in _page
+    assert "not set up" in _page, "a switched-off step has to say so plainly"
+    print("  the five steps are on the desk, with numbers and an off marker")
+
     print("ALL FLOW STEPS PASSED")
     print("  login  create+autofill  publish  duplicate guard  QR  brochure")
     print("  public page  portfolio  buyer enquiry with source  CRM  filters")
