@@ -12,6 +12,7 @@ brand.json
 reels.json
 
 # data + uploads + test artefacts
+backups/
 .commitmsg
 properties.db
 properties.db.bak
