@@ -3,6 +3,10 @@
 Run: python test_password.py
 """
 import os
+import shutil
+import subprocess
+import sys
+import tempfile
 
 import app as A
 
@@ -130,6 +134,34 @@ assert r.status_code == 302 and r.headers["Location"].endswith("/")
 c.get("/logout")
 assert c.get("/team").status_code == 302
 print("10. /team now redirects to the dashboard OK")
+
+# 11. a refresh — or a restart — keeps you signed in; only Log out ends it
+c.get("/logout")
+c.post("/login", data={"email": A.admin_email(), "password": "Brokers#2026!"})
+for _ in range(3):
+    assert c.get("/").status_code == 200, "a refresh must not ask for the password again"
+with c.session_transaction() as _s:
+    assert _s.permanent, "the sign-in cookie has to outlive a browser restart"
+
+# a fresh process is a restart: the signing key must come out the same, or the
+# cookie made before the restart stops being trusted and the owner is signed out
+_CODE = "import app; k = app.app.secret_key; print(k.hex() if isinstance(k, bytes) else k)"
+_BOX = tempfile.mkdtemp()
+
+
+def _key(password):
+    env = dict(os.environ, PYTHONPATH=os.getcwd(), ADMIN_EMAIL="desk@example.com",
+               ADMIN_PASSWORD=password)
+    return subprocess.run([sys.executable, "-c", _CODE], cwd=_BOX, env=env,
+                          capture_output=True, text=True).stdout.strip()
+
+
+k1, k2 = _key("Same@123"), _key("Same@123")
+assert k1 and k1 == k2, (k1, k2)
+assert _key("Changed@123") != k1, "a new password should start a fresh key"
+shutil.rmtree(_BOX, ignore_errors=True)
+c.get("/logout")
+print("11. refresh and a restart keep the session, only Log out ends it OK")
 
 if os.path.exists(A.ADMIN_EMAIL_FILE):
     os.remove(A.ADMIN_EMAIL_FILE)

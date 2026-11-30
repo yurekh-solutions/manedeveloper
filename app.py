@@ -11,6 +11,7 @@ Keyword search ranks every listing.
 Run:  python app.py   →  http://127.0.0.1:5000
 """
 import difflib
+import hashlib
 import io
 import json
 import os
@@ -38,18 +39,45 @@ SITE_NAME = "Mane Developers"
 app = Flask(__name__)
 app.config["TEMPLATES_AUTO_RELOAD"] = True
 app.permanent_session_lifetime = timedelta(days=30)
+# the sign-in cookie lives for a month and slides forward on every visit, so
+# being on the desk every few days never asks for the password again
+app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(days=30)
+app.config["SESSION_REFRESH_EACH_REQUEST"] = True
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+app.config["SESSION_COOKIE_HTTPONLY"] = True
 
 
 def _secret():
+    """The key that signs the sign-in cookie.
+
+    It must be the same key after a restart, otherwise a refresh — or a deploy
+    — quietly signs the owner out. So it comes from, in order: the SECRET_KEY
+    variable, the sign-in details themselves (already needed, and the same on
+    every start even when the host throws its disk away), and only then a
+    random key kept in a file.
+    """
+    fixed = os.environ.get("SECRET_KEY", "").strip()
+    if fixed:
+        return fixed.encode()
+    password = os.environ.get("ADMIN_PASSWORD", "")
+    if password:
+        seed = "%s|%s|mane-desk" % (os.environ.get("ADMIN_EMAIL", "").strip().lower(),
+                                     password)
+        return hashlib.sha256(seed.encode()).digest()
     path = _stored(".secret_key")
     try:
         if os.path.exists(path):
-            return open(path, "rb").read()
-        key = secrets.token_bytes(32)
+            key = open(path, "rb").read()
+            if len(key) >= 16:
+                return key
+    except OSError:
+        pass
+    key = secrets.token_bytes(32)
+    try:
         open(path, "wb").write(key)
-        return key
     except OSError:            # a read-only disk still gets a working session key
-        return secrets.token_bytes(32)
+        pass
+    return key
 
 
 def load_dotenv(path=".env"):
@@ -189,6 +217,17 @@ def login_required(view):
             return redirect(url_for("login", next=request.path))
         return view(*args, **kwargs)
     return wrapped
+
+
+@app.before_request
+def stay_signed_in():
+    """Only the Log out link ends a session.
+
+    A cookie made by an older build counts as permanent too, so neither a
+    refresh nor a restart nor a deploy asks for the password again.
+    """
+    if session.get("owner") and not session.permanent:
+        session.permanent = True
 
 
 @app.route("/login")
