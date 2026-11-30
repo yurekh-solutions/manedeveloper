@@ -21,6 +21,9 @@ from qrcodes import draw_qr
 
 PAGE_W, PAGE_H = A4
 M = 42                      # page margin
+COVER_TOP = 24              # white air above the cover band, so it never
+                            # sits flush against the paper's top edge
+COVER_H = 300               # cover photo box: the whole picture, only smaller
 NAVY = "#013052"
 NIGHT = "#012238"
 GOLD = "#b8892b"
@@ -305,7 +308,7 @@ def build(d, brand, url):
     photos = [m for m in (d.get("media_list") or [])
               if m.get("kind") == "photo" and m.get("path")]
     cover = _photo(photos[0]["path"]) if photos else None
-    photo_w, photo_h = fit_size(cover, PAGE_W, 240) if cover else (0, 0)
+    photo_w, photo_h = fit_size(cover, PAGE_W, COVER_H) if cover else (0, 0)
     # a tall photo would leave two empty wings, so the name moves beside it
     beside = bool(cover) and photo_w < (PAGE_W - 2 * M) * 0.62
 
@@ -330,9 +333,10 @@ def build(d, brand, url):
         band_h, band_top = text_h, PAGE_H - M - text_h
     elif beside:
         band_h = max(photo_h, text_h)
-        band_top = PAGE_H - band_h
+        band_top = PAGE_H - COVER_TOP - band_h
     else:
-        band_h, band_top = photo_h + text_h, PAGE_H - photo_h - text_h
+        band_h = photo_h + text_h
+        band_top = PAGE_H - COVER_TOP - band_h
     doc.need(band_h + 30)
 
     c.setFillColor(NIGHT)
@@ -342,9 +346,9 @@ def build(d, brand, url):
                     photo_w, photo_h, mask="auto")
         line_y = band_top + (band_h + used) / 2.0 - title[0][2] + 2 if title else band_top
     elif cover:
-        c.drawImage(cover, (PAGE_W - photo_w) / 2.0, PAGE_H - photo_h,
+        c.drawImage(cover, (PAGE_W - photo_w) / 2.0, band_top + text_h,
                     photo_w, photo_h, mask="auto")
-        line_y = PAGE_H - photo_h - 22
+        line_y = band_top + text_h - 22
     else:
         line_y = PAGE_H - M - 22
 

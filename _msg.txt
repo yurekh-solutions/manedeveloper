@@ -1,8 +1,7 @@
-Responsive polish for phones and a visible photo icon
+Brochure cover: whole photo, proper top margin
 
-On phones the nav row now wraps onto two lines instead of scrolling,
-so "Add a project" is always fully visible. The drop-zone icon takes
-its own brand colour instead of inheriting the navy hero's white text
-colour, which had made it invisible on both the paste box and the form.
-Verified with rendered screenshots at 1440, 820 and 390 px on the
-portfolio and dashboard.
+The cover photo box grows to 300pt and always keeps the whole picture
+inside it (portrait posters included), and the cover band now starts
+24pt below the paper's top edge instead of sitting flush against it.
+Verified by building a real PDF with a tall poster and inspecting the
+rendered page; full flow tests stay green.
