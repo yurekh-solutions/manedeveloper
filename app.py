@@ -1886,8 +1886,11 @@ def robots():
 @app.route("/health")
 def health():
     # cheap liveness ping so an external keep-alive can wake a sleeping
-    # free-tier instance without touching the database or auth
-    return Response("ok", mimetype="text/plain")
+    # instance without touching the database or auth. It also says where the
+    # data lives, so the disk can be checked from outside: "disk" means the
+    # projects and photos survive a restart, "temporary" means they do not.
+    return Response("ok; storage=" + ("disk" if DATA_DIR else "temporary"),
+                    mimetype="text/plain")
 
 
 @app.route("/sitemap.xml")
