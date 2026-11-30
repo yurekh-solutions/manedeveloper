@@ -570,6 +570,8 @@ body::before { content: ""; display: block; height: 3px; flex: none;
 .previewBar { background: #FFF6DF; border: 1px solid #EBD48A; color: #6B5300;
   padding: 10px 16px; border-radius: var(--radius); font-size: 14px; margin-bottom: 18px; }
 .previewBar .ic { margin-right: 2px; }
+.previewBar code { background: rgba(107, 83, 0, .10); padding: 1px 6px; border-radius: 4px;
+  font-size: 13px; }
 
 /* ===================== inline icons ===================== */
 /* Every icon inherits the colour of the words next to it and sits on the text

@@ -82,6 +82,12 @@ load_dotenv()
 DATA_DIR = os.environ.get("DATA_DIR", "").strip()
 DATA_DIR = os.path.abspath(DATA_DIR) if DATA_DIR else ""
 
+# Render mounts its disk at /var/data. If it is there, use it even when the
+# DATA_DIR variable was forgotten: a missing setting should not cost the data.
+if not DATA_DIR and os.path.isdir("/var/data") and os.access("/var/data", os.W_OK):
+    DATA_DIR = "/var/data"
+    print("Storage: using the mounted disk at /var/data")
+
 
 def _stored(name):
     """A file the app reads and writes: on the disk when one is mounted."""
@@ -2197,6 +2203,7 @@ def inject_brand():
     b = load_brand()
     return {"brand": b, "site_name": SITE_NAME,
             "max_upload_mb": MAX_UPLOAD_MB, "photo_limit_mb": 1,
+            "storage_ok": bool(DATA_DIR),
             "seo": {"title": SITE_NAME + " · Property Desk",
                     "description": b.get("tagline", ""),
                     "image": "", "url": "", "type": "website"}}

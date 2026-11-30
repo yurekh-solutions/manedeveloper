@@ -1,6 +1,13 @@
 {% extends "base.html" %}
 {% import "_icons.html" as icon %}
 {% block content %}
+{% if not storage_ok %}
+<p class="previewBar">{{ icon.icon('info', 15) }}
+  <b>This desk is on a temporary disk.</b> Projects and photos are erased every
+  time the server restarts. On Render, add a disk mounted at
+  <code>/var/data</code> — the app finds it on the next deploy.
+</p>
+{% endif %}
 <section class="page-hero">
   <div class="hero-top">
     <div>
