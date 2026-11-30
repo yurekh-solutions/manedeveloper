@@ -46,13 +46,15 @@
     <details class="navMore">
       <summary>{{ icon.icon('users', 16) }} More</summary>
       <div class="navDrop">
-        <span class="nav-user" title="Signed in as">{{ session.owner.email }}</span>
+        <span class="nav-user" title="{% if open_desk %}Sign-in is off for this desk{% else %}Signed in as{% endif %}">{% if open_desk %}Desk is open{% else %}{{ session.owner.email }}{% endif %}</span>
         <a href="{{ url_for('import_excel') }}">{{ icon.icon('sheet', 16) }} Add from an Excel sheet</a>
         <a href="{{ url_for('portfolio') }}" target="_blank" rel="noopener">{{ icon.icon('globe', 16) }} See the public site</a>
         <a href="{{ url_for('brand_settings') }}">{{ icon.icon('store', 16) }} Business details</a>
         <a href="{{ url_for('backup_page') }}">{{ icon.icon('download', 16) }} Backup and restore</a>
+        {% if not open_desk %}
         <a href="{{ url_for('change_password') }}">{{ icon.icon('lock', 16) }} Password</a>
         <a href="{{ url_for('logout') }}">{{ icon.icon('logout', 16) }} Log out</a>
+        {% endif %}
       </div>
     </details>
   </nav>

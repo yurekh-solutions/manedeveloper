@@ -171,6 +171,11 @@ DEFAULT_PASSWORD = "Mane@2026"
 ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", DEFAULT_PASSWORD)
 PASSWORD_FILE = _stored(".admin_password")  # set your own on the /password page
 
+# OPEN_DESK=1 turns the sign-in off completely: every visitor is the owner, so
+# the desk opens straight away. The password door stays in the code; delete the
+# line from .env to ask for it again.
+OPEN_DESK = os.environ.get("OPEN_DESK", "").strip().lower() in ("1", "true", "yes", "on")
+
 
 def stored_password_hash():
     if os.path.exists(PASSWORD_FILE):
@@ -228,9 +233,14 @@ def stay_signed_in():
     """Only the Log out link ends a session.
 
     A cookie made by an older build counts as permanent too, so neither a
-    refresh nor a restart nor a deploy asks for the password again.
+    refresh nor a restart nor a deploy asks for the password again. When the
+    desk is open nobody signs in, so the owner is filled in here instead.
     """
-    if session.get("owner") and not session.permanent:
+    if OPEN_DESK:
+        if not session.get("owner"):
+            session.permanent = True
+            session["owner"] = {"email": admin_email(), "method": "open"}
+    elif session.get("owner") and not session.permanent:
         session.permanent = True
 
 
@@ -295,7 +305,8 @@ def team():
 @app.route("/logout")
 def logout():
     session.clear()
-    return redirect(url_for("login"))
+    # on an open desk there is nowhere to go back to, so land on the listings
+    return redirect(url_for("dashboard") if OPEN_DESK else url_for("login"))
 
 # ---------------------------------------------------------------- storage ---
 
@@ -2364,7 +2375,7 @@ def backup_restore():
 @app.context_processor
 def inject_brand():
     b = load_brand()
-    return {"brand": b, "site_name": SITE_NAME,
+    return {"brand": b, "site_name": SITE_NAME, "open_desk": OPEN_DESK,
             "max_upload_mb": MAX_UPLOAD_MB, "photo_limit_mb": 1,
             "seo": {"title": SITE_NAME + " · Property Desk",
                     "description": b.get("tagline", ""),
