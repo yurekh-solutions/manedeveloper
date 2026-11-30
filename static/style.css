@@ -390,8 +390,8 @@ legend { font-size: 13px; font-weight: 700; padding: 0 8px; color: var(--brand);
 .auth-form .fieldWrap { position: relative; display: block; }
 .auth-form .fieldWrap > .ic { position: absolute; left: 13px; top: 50%; transform: translateY(-50%);
   color: var(--muted); pointer-events: none; }
-.auth-form .fieldWrap input { width: 100%; padding-left: 39px; }
-.auth-form .fieldWrap.hasToggle input { padding-right: 46px; }
+.auth-form .fieldWrap input { width: 100%; padding-left: 39px !important; }
+.auth-form .fieldWrap.hasToggle input { padding-right: 46px !important; }
 .pwToggle { position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
   width: 34px; height: 34px; padding: 0; border: 0; border-radius: 8px; background: transparent;
   color: var(--muted); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
@@ -554,7 +554,9 @@ body::before { content: ""; display: block; height: 3px; flex: none;
 .searchwrap form { position: relative; }
 .searchwrap .ic { position: absolute; left: 16px; top: 15px; color: var(--muted);
   pointer-events: none; z-index: 1; }
-.searchwrap input { padding-left: 44px; }
+/* the generic input rule at the top has a long :not() chain and beats these,
+   so the icon padding has to be forced */
+.searchwrap input { padding-left: 44px !important; }
 
 /* ===================== nav "More" menu ===================== */
 .navMore { position: relative; }

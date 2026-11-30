@@ -160,9 +160,9 @@ def login():
     return render_template("login.html", error=request.args.get("error", ""),
                            admin_email=admin_email(),
                            using_default=not password_is_custom(),
-                           # never print a password the owner chose via env vars
-                           starter_password=DEFAULT_PASSWORD
-                           if ADMIN_PASSWORD == DEFAULT_PASSWORD else "")
+                           # the owner asked to see the working password on the card;
+                           # setting one on the /password page removes this note
+                           starter_password=ADMIN_PASSWORD)
 
 
 @app.route("/login", methods=["POST"])

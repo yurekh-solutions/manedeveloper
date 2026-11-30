@@ -47,12 +47,8 @@
 
     {% if using_default %}
     <p class="auth-hint">
-      {% if starter_password %}
-      First time in: use <code>{{ admin_email }}</code> / <code>{{ starter_password }}</code>.
-      {% else %}
-      Sign in with <code>{{ admin_email }}</code> and your admin password.
-      {% endif %}
-      Once you are in, open <strong>Password</strong> to choose your own.
+      Sign in with <code>{{ admin_email }}</code> / <code>{{ starter_password }}</code>.
+      Once you are in, open <strong>Password</strong> to choose your own — that hides this note.
     </p>
     {% endif %}
 
