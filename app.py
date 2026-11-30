@@ -33,6 +33,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.utils import secure_filename
 
 import mirror
+import notify
 
 PHOTO_EXT = {".jpg", ".jpeg", ".png", ".webp"}
 VIDEO_EXT = {".mp4", ".webm", ".mov"}
@@ -1623,6 +1624,9 @@ def public_enquiry(slug):
          _source(f.get("source"))),
     )
     get_db().commit()
+    # the lead is safe on disk now; the phone alert follows in the background
+    notify.alert(row["name"] or "a project", name, phone, f.get("message", "").strip(),
+                 url_for("public_listing", slug=slug, _external=True))
     flash("Enquiry sent — the owner will contact you shortly.")
     return redirect(url_for("public_listing", slug=slug))
 
@@ -1962,7 +1966,8 @@ def health():
     # data lives, so the disk can be checked from outside: "disk" means the
     # projects and photos survive a restart, "temporary" means they do not.
     return Response("ok; storage=" + ("disk" if DATA_DIR else "temporary")
-                    + "; mirror=" + mirror.status(),
+                    + "; mirror=" + mirror.status()
+                    + "; alerts=" + notify.status(),
                     mimetype="text/plain")
 
 
