@@ -3,15 +3,27 @@ name: Keep Render awake
 # Render's free tier sleeps after ~15 minutes with no traffic, and the next
 # visitor meets Render's boot screen instead of the page.
 #
-# GitHub treats "*/5" crons as suggestions only: it started this job a handful
-# of times a day, not every five minutes, and short runs queued up behind each
-# other and got dropped. One long run every half hour is started far more
-# reliably, and it keeps pinging for almost the whole window, so the app is
-# warm nearly all the time. Inside the app itself, an open page also pings
-# /health every four minutes, which covers the desk while you are working.
+# WHY THIS IS NOT 24/7 ANYMORE: Render gives a WORKSPACE 750 free instance
+# hours per month, shared by every free service in it, and an awake service
+# burns one hour per hour. Pinging around the clock cost ~700 of those 750 on
+# its own, so on 30 Nov Render suspended every free service in this workspace
+# until the billing period rolled over. The pinger was the cause, so it is now
+# bounded to the hours the desk is actually used.
+#
+# The window below is 04:00-16:30 UTC = 09:30-22:00 IST, about 12.5 hours a
+# day, which is ~375 instance hours a month and leaves the rest of the budget
+# for the other free services here. Outside the window the app sleeps, and the
+# first visitor in the morning waits ~30 seconds while it wakes — a fair price
+# for not being shut off mid-month.
+#
+# Inside the window, one long run per half hour is started far more reliably
+# than a */5 cron (GitHub treats fast crons as suggestions and drops short
+# queued runs), and an open page in the app also pings /health every four
+# minutes, which covers the desk while you are actually working.
 on:
   schedule:
-    - cron: "*/30 * * * *"
+    # :00 and :30 of every hour from 04:00 to 16:30 UTC
+    - cron: "*/30 4-16 * * *"
   workflow_dispatch:
 
 # never let two keep-alive jobs pile up on top of each other
@@ -33,6 +45,12 @@ jobs:
             # || true keeps a curl timeout from killing the whole run early
             last=$(curl -s -o /dev/null -w "%{http_code}" --max-time 60 "$URL" || true)
             echo "$(date -u +%H:%M:%S) ping $i -> HTTP $last"
+            # a suspended or sleeping service answers 503; nothing to do about
+            # it from here, so stop burning runner minutes instead of looping
+            if [ "$last" = "410" ]; then
+              echo "service is gone, stopping this run"
+              exit 0
+            fi
             if [ "$i" -lt 28 ]; then sleep 58; fi
           done
           # 000 means the request never got through (runner network), so flag it
