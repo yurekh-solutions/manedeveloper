@@ -1,7 +1,8 @@
-Price overlay removed from the portfolio cards
+Responsive polish for phones and a visible photo icon
 
-The .priceTag pill was being blown up by the .card-cover span rule
-(34px, half transparent) because that selector outranked the pill's own
-font size, turning the price into a large translucent box sitting on
-top of the cover photo. The pill is gone from the card markup along
-with its unused style; the buyer's page still shows the full price.
+On phones the nav row now wraps onto two lines instead of scrolling,
+so "Add a project" is always fully visible. The drop-zone icon takes
+its own brand colour instead of inheriting the navy hero's white text
+colour, which had made it invisible on both the paste box and the form.
+Verified with rendered screenshots at 1440, 820 and 390 px on the
+portfolio and dashboard.

@@ -313,7 +313,7 @@ legend { font-size: 13px; font-weight: 700; padding: 0 8px; color: var(--brand);
   cursor: pointer; }
 .dz-ico { width: 44px; height: 44px; border-radius: 13px; display: grid; place-items: center;
   background: var(--surface); border: 1px solid var(--line); font-size: 20px; margin-bottom: 6px;
-  box-shadow: var(--shadow-sm); }
+  box-shadow: var(--shadow-sm); color: var(--brand); }
 .dz-t { font-weight: 600; font-size: 14.5px; color: var(--brand-deep); }
 .dz-s { color: var(--muted); font-size: 12.5px; }
 .dz-file { margin-top: 8px; font-size: 13px; font-weight: 600; color: var(--brand); word-break: break-all; }
@@ -546,7 +546,7 @@ body::before { content: ""; display: block; height: 3px; flex: none;
 /* phones */
 @media (max-width: 640px) {
   body { font-size: 15px; }
-  nav { gap: 14px; font-size: 13.5px; }
+  nav { gap: 10px 14px; font-size: 13.5px; flex-wrap: wrap; overflow-x: visible; row-gap: 8px; }
   .nav-user { max-width: 140px; }
   .form-grid, .form-grid.tight { grid-template-columns: 1fr; }
   .cfgrow { grid-template-columns: 1fr 1fr; }
