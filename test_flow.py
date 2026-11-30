@@ -211,10 +211,33 @@ def main():
     r = c.get("/?q=vaastu")
     assert "Surya Heritage (B)" in r.get_data(as_text=True)
 
+    # 19. the backup page hands out one file with the listings and the photos in it
+    assert c.get("/backup").status_code == 200
+    zres = c.get("/backup/download")
+    assert zres.status_code == 200 and zres.data[:2] == b"PK", "a real zip should come back"
+    import io as _io
+    import json as _json
+    import zipfile as _zip
+    with _zip.ZipFile(_io.BytesIO(zres.data)) as _z:
+        _names = _z.namelist()
+        _data = _json.loads(_z.read("listings.json"))
+    assert "listings.json" in _names
+    assert any(row["name"] == "Surya Heritage (B)" for row in _data["properties"])
+    # every photo that exists on disk inside a listing must be inside the zip too
+    on_disk = 0
+    for _row in _data["properties"]:
+        for _m in _json.loads(_row.get("media") or "[]"):
+            _rel = _m.get("path") or ""
+            if _rel and os.path.isfile(os.path.join("static", _rel)):
+                on_disk += 1
+                assert _rel in _names, _rel
+    print(f"  backup carries {on_disk} photo(s) on disk")
+
     print("ALL FLOW STEPS PASSED")
     print("  login  create+autofill  publish  duplicate guard  QR  brochure")
     print("  public page  portfolio  buyer enquiry with source  CRM  filters")
     print("  reports  bulk unpublish/publish/brochures  copy rules  keyword rank")
+    print("  backup zip with listings and photos")
 
 
 if __name__ == "__main__":

@@ -19,13 +19,15 @@ import secrets
 import shutil
 import sqlite3
 import subprocess
+import tempfile
 import time
 import zipfile
 from datetime import datetime, timedelta
 from functools import wraps
 
 from flask import (Flask, flash, g, jsonify, redirect, render_template,
-                   request, Response, session, url_for)
+                   request, Response, send_file, session, url_for,
+                   after_this_request)
 from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.utils import secure_filename
 
@@ -1954,6 +1956,183 @@ def make_reel(pid):
     res = build_reel(d, load_brand(), f"reel-{pid}-{secrets.token_hex(3)}.mp4")
     flash(res.get("error") or "Reel is ready — download it below.")
     return redirect(url_for("property_detail", pid=pid))
+
+
+# ---------------------------------------------------------------- backup ---
+
+def media_of(row):
+    """The media list of a row, whatever shape it was stored in."""
+    try:
+        value = row["media"] or "[]"
+        return json.loads(value) if isinstance(value, str) else list(value)
+    except (KeyError, TypeError, ValueError):
+        return []
+
+
+def _table_rows(db, table):
+    cur = db.execute(f"SELECT * FROM {table} ORDER BY id")
+    cols = [c[0] for c in cur.description]
+    return [dict(zip(cols, r)) for r in cur.fetchall()]
+
+
+def backup_contents(db):
+    """What a backup holds: every listing, every enquiry, your details, the files."""
+    props = _table_rows(db, "properties")
+    files, size = [], 0
+    for row in props:
+        for m in media_of(row):
+            rel = m.get("path") or ""
+            if not rel.startswith("uploads/") or rel in files:
+                continue
+            fp = os.path.join("static", rel)
+            if os.path.isfile(fp):
+                files.append(rel)
+                size += os.path.getsize(fp)
+    logo = load_brand().get("logo") or ""
+    if logo.startswith("uploads/") and logo not in files and os.path.isfile(os.path.join("static", logo)):
+        files.append(logo)
+        size += os.path.getsize(os.path.join("static", logo))
+    return props, _table_rows(db, "enquiries"), files, size
+
+
+def write_backup(path, db):
+    """Listings + enquiries + business details + the photo files, in one zip."""
+    props, enqs, files, _ = backup_contents(db)
+    payload = {"app": SITE_NAME, "format": 1,
+               "exported_at": datetime.now().isoformat(timespec="seconds"),
+               "properties": props, "enquiries": enqs, "brand": load_brand()}
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("listings.json", json.dumps(payload, ensure_ascii=False, indent=1))
+        for rel in files:
+            z.write(os.path.join("static", rel), rel)
+    return len(props), len(enqs), len(files)
+
+
+@app.route("/backup")
+@login_required
+def backup_page():
+    props, enqs, files, size = backup_contents(get_db())
+    return render_template("backup.html", props=len(props), enqs=len(enqs),
+                           files=len(files), size=size)
+
+
+@app.route("/backup/download")
+@login_required
+def backup_download():
+    handle, path = tempfile.mkstemp(prefix="mane-backup-", suffix=".zip")
+    os.close(handle)
+    write_backup(path, get_db())
+
+    @after_this_request
+    def _drop_file(response):
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+        return response
+
+    name = "mane-backup-" + datetime.now().strftime("%Y-%m-%d-%H%M") + ".zip"
+    return send_file(path, as_attachment=True, download_name=name,
+                     mimetype="application/zip")
+
+
+def _insert_row(db, table, row, keep_id=False):
+    cols = {r[1] for r in db.execute(f"PRAGMA table_info({table})")}
+    data = {k: v for k, v in row.items() if k in cols and (keep_id or k != "id")}
+    keys = list(data)
+    sql = (f"INSERT INTO {table} ({','.join(keys)}) VALUES "
+           f"({','.join('?' for _ in keys)})")
+    return db.execute(sql, [data[k] for k in keys]).lastrowid
+
+
+@app.route("/backup/restore", methods=["POST"])
+@login_required
+def backup_restore():
+    upload = request.files.get("file")
+    mode = request.form.get("mode", "merge")
+    if not upload or not upload.filename:
+        flash("Choose the backup file first.")
+        return redirect(url_for("backup_page"))
+    handle, tmp = tempfile.mkstemp(prefix="mane-restore-", suffix=".zip")
+    os.close(handle)
+    upload.save(tmp)
+    try:
+        with zipfile.ZipFile(tmp) as z:
+            names = z.namelist()
+            if "listings.json" not in names:
+                flash("That file is not a backup of this desk.")
+                return redirect(url_for("backup_page"))
+            data = json.loads(z.read("listings.json").decode("utf-8"))
+            props = data.get("properties") or []
+            enqs = data.get("enquiries") or []
+
+            # the files first, so no page ever points at a missing photo
+            kept = 0
+            for name in names:
+                if not name.startswith("uploads/"):
+                    continue
+                leaf = os.path.basename(name)
+                if not leaf or leaf != name[len("uploads/"):] or ".." in leaf:
+                    continue
+                dest = os.path.join(UPLOAD_DIR, leaf)
+                if os.path.exists(dest):
+                    continue
+                with z.open(name) as src, open(dest, "wb") as out:
+                    shutil.copyfileobj(src, out)
+                kept += 1
+    finally:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+
+    db = get_db()
+    if mode == "replace":
+        for row in db.execute("SELECT media FROM properties").fetchall():
+            remove_media([m.get("path") for m in media_of(row) if m.get("path")])
+        db.execute("DELETE FROM properties")
+        db.execute("DELETE FROM enquiries")
+
+    have = {}
+    for r in db.execute("SELECT id, name, locality FROM properties"):
+        have[(r["name"] or "").lower() + "|" + (r["locality"] or "").lower()] = r["id"]
+    slugs = {r[0] for r in db.execute("SELECT slug FROM properties WHERE slug<>''")}
+    id_map, added, skipped = {}, 0, 0
+    for row in props:
+        key = (row.get("name") or "").lower() + "|" + (row.get("locality") or "").lower()
+        if mode != "replace" and key in have:
+            id_map[row.get("id")] = have[key]      # its enquiries come along too
+            skipped += 1
+            continue
+        row = dict(row)
+        if not row.get("slug") or row["slug"] in slugs:
+            row["slug"] = make_slug(row.get("name") or "listing")
+        slugs.add(row["slug"])
+        new_id = _insert_row(db, "properties", row)
+        id_map[row.get("id")] = new_id
+        have[key] = new_id
+        added += 1
+
+    now = datetime.now().isoformat(timespec="seconds")
+    seen = {(r["name"], r["phone"], r["created_at"])
+            for r in db.execute("SELECT name, phone, created_at FROM enquiries")}
+    kept_enq = 0
+    for row in enqs:
+        mark = (row.get("name"), row.get("phone"), row.get("created_at"))
+        if mark in seen:
+            continue
+        row = dict(row)
+        old_pid = row.get("property_id")
+        row["property_id"] = id_map.get(old_pid, 0 if mode != "replace" else (old_pid or 0))
+        row.setdefault("created_at", now)
+        _insert_row(db, "enquiries", row)
+        seen.add(mark)
+        kept_enq += 1
+    db.commit()
+
+    flash(f"Restored {added} project(s), {kept_enq} enquiry change(s) and {kept} photo(s)"
+          + (f" — {skipped} already here were left alone." if skipped else "."))
+    return redirect(url_for("dashboard"))
 
 
 @app.context_processor
