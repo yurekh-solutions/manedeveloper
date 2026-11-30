@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% import "_icons.html" as icon %}
+{% block title %}That file is too big · Mane Developers{% endblock %}
+{% block content %}
+<section class="pub-head">
+  <h1>{{ icon.icon('alert', 26) }} That file is too big</h1>
+  <p class="pubsub">One save can carry up to {{ limit }} MB in total.</p>
+</section>
+<div class="panel">
+  <p>Photos are shrunk to under 1 MB automatically, so this is almost always the video.
+     Two ways to keep going:</p>
+  <ul class="rules">
+    <li>open the project again and paste a <strong>video link</strong> instead — YouTube,
+        Instagram or any file link works and takes no space;</li>
+    <li>or save the video as a shorter clip (mp4 / webm / mov) and upload that.</li>
+  </ul>
+  <div class="chips">
+    <a class="btn btn-primary" href="{{ url_for('dashboard') }}">{{ icon.icon('building', 15) }} Back to my listings</a>
+    <a class="btn" href="{{ url_for('new_listing') }}">{{ icon.icon('plus', 15) }} Add a project</a>
+  </div>
+</div>
+{% endblock %}

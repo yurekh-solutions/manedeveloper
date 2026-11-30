@@ -34,7 +34,6 @@ VIDEO_EXT = {".mp4", ".webm", ".mov"}
 SITE_NAME = "Mane Developers"
 
 app = Flask(__name__)
-app.config["MAX_CONTENT_LENGTH"] = 100 * 1024 * 1024
 app.config["TEMPLATES_AUTO_RELOAD"] = True
 app.permanent_session_lifetime = timedelta(days=30)
 
@@ -96,6 +95,13 @@ if DATA_DIR:
         os.makedirs(DATA_DIR, exist_ok=True)
     except OSError as exc:
         print("WARNING: DATA_DIR could not be created:", DATA_DIR, exc)
+
+# Photos are shrunk to under 1 MB before they are stored, so the page and the PDF
+# stay quick. A video may be up to 5 GB — but it has to fit on the disk twice for
+# a moment (the upload lands in a temp file first), so a 5 GB clip needs ~10 GB.
+PHOTO_LIMIT = 1000 * 1000
+MAX_UPLOAD_MB = int(os.environ.get("MAX_UPLOAD_MB", "5120") or 5120)
+app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_MB * 1024 * 1024
 
 app.secret_key = _secret()
 
@@ -949,6 +955,37 @@ def api_parse():
 
 # ------------------------------------------------------------------ media ---
 
+def shrink_photo(path, name, limit=PHOTO_LIMIT):
+    """Keep every stored photo under 1 MB.
+
+    The browser already shrinks them, but a photo that arrives another way (an
+    old page, a phone that skipped the script) is shrunk here too, so a listing
+    with ten photos never turns into a slow page or a heavy PDF. Returns the
+    file name to record — a PNG that had to be re-encoded becomes a .jpg.
+    """
+    try:
+        if os.path.getsize(path) <= limit:
+            return name
+        from PIL import Image
+        img = Image.open(path).convert("RGB")
+        for edge in (1800, 1500, 1200, 1000, 800):
+            frame = img.copy()
+            frame.thumbnail((edge, edge), Image.LANCZOS)
+            for quality in (86, 78, 70, 62, 54):
+                buf = io.BytesIO()
+                frame.save(buf, "JPEG", quality=quality, optimize=True, progressive=True)
+                if buf.tell() <= limit:
+                    new = os.path.splitext(name)[0] + ".jpg"
+                    with open(os.path.join(UPLOAD_DIR, new), "wb") as fh:
+                        fh.write(buf.getvalue())
+                    if new != name and os.path.isfile(path):
+                        os.remove(path)
+                    return new
+    except Exception:
+        return name       # an unreadable file must not cost the whole save
+    return name
+
+
 def save_files(pid, files, kind):
     allowed = PHOTO_EXT if kind == "photo" else VIDEO_EXT
     out = []
@@ -960,6 +997,8 @@ def save_files(pid, files, kind):
             continue
         name = f"{pid}-{secrets.token_hex(4)}{ext}"
         f.save(os.path.join(UPLOAD_DIR, name))
+        if kind == "photo":
+            name = shrink_photo(os.path.join(UPLOAD_DIR, name), name)
         out.append({"kind": kind, "path": "uploads/" + name})
     return out
 
@@ -1921,9 +1960,16 @@ def make_reel(pid):
 def inject_brand():
     b = load_brand()
     return {"brand": b, "site_name": SITE_NAME,
+            "max_upload_mb": MAX_UPLOAD_MB, "photo_limit_mb": 1,
             "seo": {"title": SITE_NAME + " · Property Desk",
                     "description": b.get("tagline", ""),
                     "image": "", "url": "", "type": "website"}}
+
+
+@app.errorhandler(413)
+def too_large(_):
+    """A save bigger than the ceiling gets a page that says what to do."""
+    return render_template("toolarge.html", limit=MAX_UPLOAD_MB), 413
 
 
 init_db()
