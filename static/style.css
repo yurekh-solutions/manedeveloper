@@ -571,6 +571,19 @@ body::before { content: ""; display: block; height: 3px; flex: none;
 .cardbar .cardDel { margin-left: auto; color: var(--bad); }
 .cardbar .cardDel:hover { color: #a5372c; }
 
+/* send to many: one message, a queue of chats */
+.sendActs { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+.sendQueue { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
+.sendRow { display: flex; align-items: center; gap: 12px; padding: 9px 12px;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); }
+.sendRow.done { background: var(--ok-bg); border-color: #cfe6d7; }
+.sendRow.done .sendWho span { color: var(--muted); text-decoration: line-through; }
+.sendWho { flex: 1; min-width: 0; }
+.sendWho span { display: block; font-weight: 600; }
+.sendWho small { color: var(--muted); font-size: 12.5px; }
+.sendRow .btn { flex: none; }
+.panel textarea#numbers, .panel textarea#msg { font: 400 13.5px/1.55 Inter, system-ui, sans-serif; }
+
 /* draft preview banner on the public page */
 .previewBar { background: #FFF6DF; border: 1px solid #EBD48A; color: #6B5300;
   padding: 10px 16px; border-radius: var(--radius); font-size: 14px; margin-bottom: 18px; }

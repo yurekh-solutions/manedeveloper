@@ -306,6 +306,15 @@ def main():
     _con.close()
     print("  a card can be deleted from the dashboard, with its photo and enquiries")
 
+    # 22. one message, a whole list of buyers, with the project link inside it
+    _page = c.get(f"/send/{pid}").get_data(as_text=True)
+    assert "Send to many buyers" in _page
+    assert "wa.me" in _page, "every row needs a ready-made chat link"
+    assert "/l/" in _page, "the message has to carry the project link"
+    assert A.app.test_client().get(f"/send/{pid}").status_code == 302, \
+        "the buyer list is for the owner only"
+    print("  one message lined up for many buyers, owner only")
+
     print("ALL FLOW STEPS PASSED")
     print("  login  create+autofill  publish  duplicate guard  QR  brochure")
     print("  public page  portfolio  buyer enquiry with source  CRM  filters")

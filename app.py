@@ -563,8 +563,9 @@ def plain(text):
 
 def wa_text(d):
     """Client-shareable formatted card (WhatsApp-style rich text, no emoji)."""
-    ln = [f"*{plain(d['name'])}*  —  {plain(d['locality'])}",
-          f"_By {plain(d['developer'])}_"]
+    ln = [f"*{plain(d['name'])}*" + (f"  —  {plain(d['locality'])}" if d.get("locality") else "")]
+    if d.get("developer"):
+        ln.append(f"_By {plain(d['developer'])}_")
     if d.get("property_type"):
         ln.append(plain(d["property_type"]))
     if d.get("address"):
@@ -1499,6 +1500,25 @@ def photo_order(pid):
                (json.dumps(media, ensure_ascii=False), pid))
     db.commit()
     return redirect(url_for("property_detail", pid=pid))
+
+
+@app.route("/send/<int:pid>")
+@login_required
+def send_many(pid):
+    """One message, a list of buyers.
+
+    WhatsApp opens one chat at a time, so this page does the tedious part:
+    it cleans up the numbers, lines them up with the message ready, and keeps
+    a tick against each one so half-sent lists do not get a second copy.
+    """
+    row = get_db().execute("SELECT * FROM properties WHERE id=?", (pid,)).fetchone()
+    if row is None:
+        return redirect(url_for("dashboard"))
+    d = flatten(row)
+    link = (url_for("public_listing", slug=d["slug"], src="whatsapp", _external=True)
+            if d.get("slug") else "")
+    message = wa_text(d) + (("\n\n" + link) if link else "")
+    return render_template("send_many.html", d=d, message=message, link=link)
 
 
 @app.route("/duplicate/<int:pid>", methods=["POST"])

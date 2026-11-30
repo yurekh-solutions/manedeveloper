@@ -31,6 +31,8 @@
         </form>
         {% endif %}
         <a class="btn" href="{{ url_for('edit_listing', pid=d.id) }}">{{ icon.icon('pencil', 15) }} Edit</a>
+        <a class="btn" href="{{ url_for('send_many', pid=d.id) }}"
+           title="One message, a whole list of buyers">{{ icon.icon('users', 15) }} Send to many</a>
         <form method="post" action="{{ url_for('duplicate_property', pid=d.id) }}"
               title="Same sizes and text, for the next tower or phase">
           <button class="btn" type="submit">{{ icon.icon('copy', 15) }} Duplicate</button>

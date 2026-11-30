@@ -1,0 +1,216 @@
+{% extends "base.html" %}
+{% import "_icons.html" as icon %}
+{% block content %}
+<section class="page-hero">
+  <div class="hero-top">
+    <div>
+      <h1>Send to many buyers</h1>
+      <p class="hero-sub">{{ d.name }}{% if d.locality %} · {{ d.locality }}{% endif %} — paste the
+         numbers once, and send the same message to all of them. WhatsApp opens one chat at a
+         time, so this page keeps your place with a tick against every buyer.</p>
+    </div>
+    <div class="hero-actions">
+      <a class="btn" href="{{ url_for('property_detail', pid=d.id) }}">
+        {{ icon.icon('building', 15) }} Back to project</a>
+    </div>
+  </div>
+</section>
+
+<div class="panel-grid">
+  <div>
+    <div class="panel">
+      <h2>{{ icon.icon('users', 18) }} Who gets it</h2>
+      <p class="hint">Paste up to 50 numbers — one per line, or separated by commas. A name in front
+         of a number is welcome (<em>Rahul 98200 12345</em>) and that chat starts with it. Numbers
+         without a country code are treated as Indian mobiles.</p>
+      <label class="lbl" for="numbers">Numbers and names</label>
+      <textarea id="numbers" rows="5" spellcheck="false"
+                placeholder="Rahul 9820012345&#10;Neha 9811122233&#10;9820012399"></textarea>
+      <div class="sendActs">
+        <button class="btn btn-primary" type="button" onclick="prepare()">
+          {{ icon.icon('users', 15) }} Prepare the list</button>
+        <button class="btn" type="button" onclick="clearList()">Clear</button>
+        <span class="hint small" id="parseNote"></span>
+      </div>
+    </div>
+
+    <div class="panel" id="queuePanel" hidden>
+      <h2>{{ icon.icon('send', 18) }} The list <span class="count" id="progress"></span></h2>
+      <p class="hint">Send in any order. Each chat opens with this project's details already typed,
+         so you only press send in WhatsApp.</p>
+      <div class="sendQueue" id="queue"></div>
+      <div class="sendActs">
+        <button class="btn btn-wa" type="button" onclick="openNext()">
+          {{ icon.icon('chat', 15) }} Open the next chat</button>
+        <button class="btn" type="button" onclick="copyNumbers(this)">
+          {{ icon.icon('copy', 15) }} Copy all numbers</button>
+        <button class="btn" type="button" onclick="startOver()">Start over</button>
+      </div>
+    </div>
+  </div>
+
+  <aside>
+    <div class="panel share">
+      <h2>{{ icon.icon('chat', 18) }} The message</h2>
+      <p class="hint">These are the full details with the project link at the end. Edit a word here
+         and every chat uses the edited text.</p>
+      <textarea id="msg" rows="16" spellcheck="false">{{ message }}</textarea>
+      <p class="hint small">Photos cannot travel inside the text — the link alone already shows the
+         first photo as a preview in the chat.</p>
+    </div>
+  </aside>
+</div>
+
+<script>
+var PID = {{ d.id }};
+var KEY = "mane_sent_" + PID;
+var contacts = [];
+var sent = {};
+
+try {
+  (JSON.parse(localStorage.getItem(KEY)) || []).forEach(function (n) { sent[n] = 1; });
+} catch (e) { sent = {}; }
+
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(Object.keys(sent))); } catch (e) {}
+}
+
+function tidy(line) {
+  var digits = line.replace(/[^0-9]/g, "");
+  if (digits.length < 10) return null;
+  var ten = digits.slice(-10);
+  if (!/^[6-9][0-9]{9}$/.test(ten)) return null;
+  var name = line.replace(/[0-9+()\-.\s]/g, "").replace(/[^A-Za-z' ]/g, "").replace(/\s+/g, " ").trim();
+  return { name: name, number: "91" + ten };
+}
+
+function prepare() {
+  var raw = document.getElementById("numbers").value;
+  var seen = {}, out = [], skipped = 0;
+  raw.split(/[\n,;]+/).forEach(function (line) {
+    var t = line.trim();
+    if (!t || out.length >= 50) return;
+    var c = tidy(t);
+    if (!c) { skipped++; return; }
+    if (seen[c.number]) return;
+    seen[c.number] = 1;
+    out.push(c);
+  });
+  contacts = out;
+  var note = document.getElementById("parseNote");
+  if (!out.length) {
+    note.textContent = "No usable mobile number found yet.";
+  } else {
+    note.textContent = out.length + " number" + (out.length === 1 ? "" : "s") + " ready" +
+      (skipped ? ", " + skipped + " skipped" : "");
+  }
+  render();
+}
+
+function chatLink(c, msg) {
+  var text = (c.name ? "Hi " + c.name + ",\n\n" : "") + msg;
+  return "https://wa.me/" + c.number + "?text=" + encodeURIComponent(text);
+}
+
+function render() {
+  var panel = document.getElementById("queuePanel");
+  var queue = document.getElementById("queue");
+  queue.innerHTML = "";
+  if (!contacts.length) { panel.hidden = true; return; }
+  panel.hidden = false;
+
+  var msg = document.getElementById("msg").value;
+  var done = 0;
+
+  contacts.forEach(function (c) {
+    var isDone = !!sent[c.number];
+    if (isDone) done++;
+
+    var row = document.createElement("div");
+    row.className = "sendRow" + (isDone ? " done" : "");
+
+    var box = document.createElement("input");
+    box.type = "checkbox";
+    box.checked = isDone;
+    box.title = "Tick when the chat is sent";
+    box.addEventListener("change", function () {
+      if (box.checked) { sent[c.number] = 1; } else { delete sent[c.number]; }
+      save();
+      render();
+    });
+
+    var who = document.createElement("div");
+    who.className = "sendWho";
+    var nm = document.createElement("span");
+    nm.textContent = c.name || "Buyer";
+    var sm = document.createElement("small");
+    sm.textContent = "+" + c.number;
+    who.appendChild(nm);
+    who.appendChild(sm);
+
+    var go = document.createElement("a");
+    go.className = "btn btn-wa btn-small";
+    go.target = "_blank";
+    go.rel = "noopener";
+    go.href = chatLink(c, msg);
+    go.textContent = isDone ? "Send again" : "Send";
+    go.addEventListener("click", function () {
+      sent[c.number] = 1;
+      save();
+      setTimeout(render, 600);
+    });
+
+    row.appendChild(box);
+    row.appendChild(who);
+    row.appendChild(go);
+    queue.appendChild(row);
+  });
+
+  document.getElementById("progress").textContent = done + " of " + contacts.length + " sent";
+}
+
+function openNext() {
+  if (!contacts.length) return;
+  var msg = document.getElementById("msg").value;
+  var next = contacts.filter(function (c) { return !sent[c.number]; })[0];
+  if (!next) {
+    document.getElementById("progress").textContent = "everyone on the list has been sent";
+    return;
+  }
+  window.open(chatLink(next, msg), "_blank");
+  sent[next.number] = 1;
+  save();
+  render();
+}
+
+function copyNumbers(btn) {
+  var text = contacts.map(function (c) { return "+" + c.number; }).join(", ");
+  var say = function () {
+    var old = btn.textContent;
+    btn.textContent = "Copied";
+    setTimeout(function () { btn.textContent = old; }, 1400);
+  };
+  if (navigator.clipboard) {
+    navigator.clipboard.writeText(text).then(say, function () {});
+  }
+}
+
+function clearList() {
+  document.getElementById("numbers").value = "";
+  document.getElementById("parseNote").textContent = "";
+  contacts = [];
+  render();
+}
+
+function startOver() {
+  if (!confirm("Clear the ticks so the whole list can be sent again?")) return;
+  sent = {};
+  save();
+  render();
+}
+
+document.getElementById("msg").addEventListener("input", function () {
+  if (contacts.length) render();
+});
+</script>
+{% endblock %}
