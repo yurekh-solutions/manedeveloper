@@ -233,6 +233,54 @@ def main():
                 assert _rel in _names, _rel
     print(f"  backup carries {on_disk} photo(s) on disk")
 
+    # 20. photo order picks the cover, and duplicate starts a clean next phase
+    if not any(_m.get("path") for _row in _data["properties"]
+               if _row["id"] == pid for _m in _json.loads(_row.get("media") or "[]")):
+        from PIL import Image as _Image
+
+        def _shot(colour, name):
+            _buf = _io.BytesIO()
+            _Image.new("RGB", (700, 500), colour).save(_buf, "JPEG")
+            _buf.seek(0)
+            return (_buf, name)
+
+        c.post(f"/edit/{pid}", data={
+            "name": "Surya Heritage (B)", "developer": "Sunrise Builders",
+            "property_type": "Residential", "locality": "Mira Road",
+            "photos": [_shot((190, 40, 40), "a.jpg"), _shot((40, 90, 190), "b.jpg")],
+            "cfg_label": ["1 BHK"], "cfg_carpet": ["420 sq.ft."], "cfg_price": ["₹65 Lakhs"],
+            "action": "publish",
+        }, content_type="multipart/form-data")
+    _con = sqlite3.connect(A.DB)
+    _paths = [_m["path"] for _m in _json.loads(
+        _con.execute("SELECT media FROM properties WHERE id=?", (pid,)).fetchone()[0] or "[]")]
+    _con.close()
+    assert len(_paths) >= 2, _paths
+    _page = c.get(f"/property/{pid}").get_data(as_text=True)
+    assert "Photo order" in _page and "Duplicate" in _page
+    c.post(f"/property/{pid}/photo-order", data={"path": _paths[-1], "move": "cover"})
+    _con = sqlite3.connect(A.DB)
+    _after = [_m["path"] for _m in _json.loads(
+        _con.execute("SELECT media FROM properties WHERE id=?", (pid,)).fetchone()[0])]
+    _con.close()
+    assert _after[0] == _paths[-1], _after
+    assert sorted(_after) == sorted(_paths), "no photo may be lost while reordering"
+
+    r = c.post(f"/duplicate/{pid}", follow_redirects=True)
+    assert "Copied as a draft" in r.get_data(as_text=True)
+    _con = sqlite3.connect(A.DB)
+    _con.row_factory = sqlite3.Row
+    _copy = _con.execute("SELECT * FROM properties WHERE name=?",
+                         ("Surya Heritage (B) (copy)",)).fetchone()
+    _con.close()
+    assert _copy is not None and _copy["published"] == 0 and _copy["media"] == "[]"
+    assert _copy["configs"] and _copy["slug"], "sizes and a fresh link should come along"
+    for _rel in _after:      # test photos must not litter the real uploads folder
+        _fp = os.path.join("static", _rel)
+        if os.path.isfile(_fp):
+            os.remove(_fp)
+    print("  photo order picks the cover, duplicate opens a clean next phase")
+
     print("ALL FLOW STEPS PASSED")
     print("  login  create+autofill  publish  duplicate guard  QR  brochure")
     print("  public page  portfolio  buyer enquiry with source  CRM  filters")

@@ -334,6 +334,23 @@ legend { font-size: 13px; font-weight: 700; padding: 0 8px; color: var(--brand);
   padding: 12px 14px; font-size: 12px; max-width: 230px; overflow: hidden; white-space: nowrap;
   text-overflow: ellipsis; color: var(--brand-deep); }
 .mediaDel { display: block; font-size: 11px; color: var(--muted); font-weight: 400; margin-top: 3px; }
+
+/* photo order — the first photo is the cover */
+.orderStrip { display: flex; flex-wrap: wrap; gap: 11px; margin-top: 14px; }
+.orderTile { width: 116px; position: relative; }
+.orderTile img { width: 116px; height: 86px; object-fit: cover; border-radius: var(--radius-sm);
+  border: 1px solid var(--line-strong); display: block; transition: .16s; }
+.orderTile.is-cover img { border-color: var(--brand); box-shadow: 0 0 0 2px var(--tint-2); }
+.orderTile .coverTag { position: absolute; top: 6px; left: 6px; background: var(--brand-deep); color: #fff;
+  font-size: 10px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase;
+  padding: 2px 6px; border-radius: 5px; }
+.orderBtns { display: flex; gap: 4px; margin: 5px 0 0; }
+.orderBtns button { flex: 1; display: flex; align-items: center; justify-content: center;
+  border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink);
+  border-radius: 6px; font-size: 12px; line-height: 1; padding: 5px 0; cursor: pointer; transition: .14s; }
+.orderBtns button:hover:not(:disabled) { border-color: var(--brand); color: var(--brand-deep); background: var(--tint); }
+.orderBtns button:disabled { opacity: .3; cursor: default; }
+.orderBtns .ic { width: 13px; height: 13px; }
 .uploadGrid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .uploadrow { display: flex; flex-direction: column; gap: 14px; }
 

@@ -1420,6 +1420,63 @@ def property_detail(pid):
                            stages=ENQ_STAGES, sources=ENQ_SOURCES)
 
 
+@app.route("/property/<int:pid>/photo-order", methods=["POST"])
+@login_required
+def photo_order(pid):
+    """The first photo is the cover — it is what buyers see in search and in a
+    WhatsApp preview. Arrows move a photo, the star makes it the cover."""
+    db = get_db()
+    row = db.execute("SELECT media FROM properties WHERE id=?", (pid,)).fetchone()
+    if row is None:
+        return redirect(url_for("dashboard"))
+    media = json.loads(row["media"] or "[]")
+    path = request.form.get("path", "")
+    move = request.form.get("move", "")
+    slots = [i for i, m in enumerate(media) if m.get("kind") == "photo" and m.get("path")]
+    mine = next((i for i in slots if media[i]["path"] == path), None)
+    if mine is None:
+        flash("That photo is not on this project any more.")
+        return redirect(url_for("property_detail", pid=pid))
+    where = slots.index(mine)
+    if move == "cover" and where:
+        media.insert(slots[0], media.pop(mine))
+        flash("That photo is now the cover — buyers see it first everywhere.")
+    elif move in ("left", "right"):
+        target = where + (-1 if move == "left" else 1)
+        if not 0 <= target < len(slots):
+            return redirect(url_for("property_detail", pid=pid))
+        other = slots[target]
+        media[mine], media[other] = media[other], media[mine]
+        flash("Photo order saved.")
+    else:
+        return redirect(url_for("property_detail", pid=pid))
+    db.execute("UPDATE properties SET media=? WHERE id=?",
+               (json.dumps(media, ensure_ascii=False), pid))
+    db.commit()
+    return redirect(url_for("property_detail", pid=pid))
+
+
+@app.route("/duplicate/<int:pid>", methods=["POST"])
+@login_required
+def duplicate_property(pid):
+    """Same sizes and text for the next tower or phase. Photos start empty,
+    because those are almost never the new ones."""
+    db = get_db()
+    row = db.execute("SELECT * FROM properties WHERE id=?", (pid,)).fetchone()
+    if row is None:
+        return redirect(url_for("dashboard"))
+    copy = dict(row)
+    copy["name"] = (row["name"] or "Project") + " (copy)"
+    copy["slug"] = make_slug(copy["name"])
+    copy["media"] = "[]"
+    copy["published"] = 0
+    copy["created_at"] = datetime.now().isoformat(timespec="seconds")
+    new_id = _insert_row(db, "properties", copy)
+    db.commit()
+    flash("Copied as a draft — rename it, add this phase's photos, then make it live.")
+    return redirect(url_for("edit_listing", pid=new_id))
+
+
 @app.route("/delete/<int:pid>", methods=["POST"])
 @login_required
 def delete_property(pid):
